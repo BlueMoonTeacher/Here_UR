@@ -108,11 +108,11 @@ function Home() {
           </div>
           <img
             className="cover"
-            src="/busan-friends.webp"
+            src="/gwangalli-winter.webp"
             fetchPriority="high"
-            width="1670"
+            width="1672"
             height="941"
-            alt="광안대교 앞에서 어깨동무한 유아과 13학번 동기 여덟 명의 단체 일러스트"
+            alt="겨울 광안리에서 어깨동무하고 광안대교를 바라보는 여덟 친구의 뒷모습"
           />
           <div className="post-body">
             <div className="row wrap">

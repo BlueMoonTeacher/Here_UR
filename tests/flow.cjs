@@ -165,7 +165,7 @@ async function main() {
   await a.locator('.gallery-new input').first().fill('첫 모임')
   await a.locator('input[type=date]').fill('2027-01-09')
   await a.locator('.gallery-new button.primary').click()
-  await a.locator('input[type=file]').setInputFiles(['public/gull.png', 'public/busan-friends.webp'])
+  await a.locator('input[type=file]').setInputFiles(['public/gull.png', 'public/gwangalli-winter.webp'])
   await a.locator('textarea').fill('광안리')
   await a.getByText('2장 올리기').click()
   await a.locator('.gallery-grid img').nth(1).waitFor({ timeout: 16000 })
