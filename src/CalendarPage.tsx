@@ -9,6 +9,7 @@ import {
   periodsFor,
   type Period,
   dateText,
+  heatStep,
   monthDates,
   monthText,
   rankDates,
@@ -34,7 +35,8 @@ export function Calendar({
   const first = meeting.start.slice(0, 7)
   const last = meeting.end.slice(0, 7)
   const [browsed, setBrowsed] = useState('')
-  const { dates, recommended } = rankDates(meeting, data?.responses ?? [])
+  const from = today()
+  const { dates, recommended, best } = rankDates(meeting, data?.responses ?? [], from)
   // The overview follows the selected day. Editing keeps the visible month
   // separate from the start of an unfinished range.
   const month =
@@ -47,7 +49,6 @@ export function Calendar({
       choose(recommended.find((d) => d.startsWith(next)) ?? dates.find((d) => d.date.startsWith(next))!.date)
   }
   const counts = !blocked && !!data?.responses.length
-  const free = recommended.length > 0
   return (
     <>
       <div className="between month-head">
@@ -100,8 +101,9 @@ export function Calendar({
             )
           const { count } = entry
           const off = blocked && Object.hasOwn(blocked, date)
-          const best = !blocked && recommended.includes(date)
+          const top = !blocked && recommended.includes(date)
           const fixed = data?.confirmed === date
+          const heat = counts && !fixed && date >= from ? heatStep(count, best) : undefined
           return (
             <button
               key={date}
@@ -111,16 +113,18 @@ export function Calendar({
                 'day',
                 'day' + dow,
                 off ? 'off' : '',
-                best ? 'best' : '',
+                top ? 'best' : '',
                 fixed ? 'fixed' : '',
                 date === selected ? 'selected' : '',
               ].join(' ')}
+              data-heat={heat}
               aria-pressed={blocked ? !!off || date === selected : date === selected}
               aria-label={
                 shortDate(date) +
                 (blocked && date === selected ? ', 시작일' : '') +
                 (off ? ', 불참' : '') +
                 (counts ? ', ' + count + '명 가능' : '') +
+                (top ? ', 최다 참석' : '') +
                 (fixed ? ', 확정' : '')
               }
               style={position}
@@ -139,12 +143,18 @@ export function Calendar({
           )
         })}
       </div>
-      {!blocked && counts && (
+      {counts && (
         <div className="legend">
-          {free && (
-            <span>
-              <i />
-              최다 참석
+          {best > 0 && (
+            <span className="availability-scale">
+              참석 가능
+              <span>0명</span>
+              <span className="heat-steps" aria-hidden="true">
+                {Array.from({ length: best + 1 }, (_, count) => (
+                  <i key={count} data-heat={heatStep(count, best)} />
+                ))}
+              </span>
+              <span>{best}명</span>
             </span>
           )}
           {data?.confirmed && (
@@ -153,7 +163,7 @@ export function Calendar({
               확정
             </span>
           )}
-          <span>{data.responses.length} / 8명 응답</span>
+          {!mini && <span className="response-total">{data.responses.length} / 8명 응답</span>}
         </div>
       )}
     </>

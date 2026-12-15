@@ -152,6 +152,119 @@ async function meetingFlow(a, b) {
   assert.equal((await emulatorDoc('months/2027-01')).fields.confirmed.stringValue, '2027-01-09')
   console.log('Owner-only registration, date bounds, multi-month replies, previous meeting preservation: OK')
 }
+
+// Run only after the original January documents and the other workflows have been verified.
+async function heatFlow(a, b) {
+  const january = 'months/2027-01/responses/'
+  const ids = (await emulatorDoc('months/2027-01/responses')).documents.map((d) => d.name.split('/').pop())
+  assert.equal(ids.length, 2)
+  const two = [0, 1, 1, 0, 0, 1, 1, 1, 2, 2, 1, 0, 1, 1, 0, 2, 1, 1, 0, 0, 1, 1, 2, 2, 1, 1, 0, 1, 1, 2, 1]
+  const eight = [2, 5, 6, 4, 1, 2, 3, 6, 8, 7, 2, 1, 0, 4, 6, 8, 5, 3, 7, 2, 4, 7, 8, 5, 3, 1, 0, 2, 4, 6, 7]
+  function reply(counts, index) {
+    const fields = {}
+    counts.forEach((count, i) => {
+      if ((i + index) % ids.length >= count) {
+        fields[String(i + 1).padStart(2, '0')] = { stringValue: index % 2 ? '연수' : '가족 일정' }
+      }
+    })
+    return { days: { mapValue: { fields } } }
+  }
+  async function check(p, counts, name, mini = false) {
+    page = p
+    const selector = mini ? '.mini .day' : '.large .day'
+    const total = Math.max(...counts)
+    await p.mouse.move(1, 1)
+    await p.locator('.toast').waitFor({ state: 'hidden' })
+    await p.locator('h1').getByText(firstTitle).waitFor()
+    await p.locator(selector + '.fixed:not([data-heat])').waitFor()
+    const days = p.locator(selector + '[data-heat]')
+    const expected = counts.filter((_, i) => i !== 8) // January 9 stays blue.
+    assert.deepEqual(
+      await days.evaluateAll((nodes) => nodes.map((el) => Number(el.dataset.heat))),
+      expected.map((count) => (8 * count) / total),
+    )
+    const luminance = await days.evaluateAll((nodes) => {
+      const light = (rgb) =>
+        rgb
+          .match(/\d+/g)
+          .slice(0, 3)
+          .reduce((sum, value, i) => {
+            const n = Number(value) / 255
+            const linear = n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4
+            return sum + linear * [0.2126, 0.7152, 0.0722][i]
+          }, 0)
+      return nodes.map((el) => {
+        const style = getComputedStyle(el)
+        const bg = light(style.backgroundColor)
+        const text = light(style.color)
+        if ((Math.max(bg, text) + 0.05) / (Math.min(bg, text) + 0.05) < 4.5)
+          throw new Error('Low contrast on heat level ' + el.dataset.heat)
+        return bg
+      })
+    })
+    const levels = Array.from({ length: total + 1 }, (_, n) => luminance[expected.indexOf(n)])
+    assert.deepEqual(
+      levels,
+      [...new Set(levels)].sort((a, b) => b - a),
+    )
+    await shot(p, name)
+  }
+
+  for (const p of [a, b]) await p.emulateMedia({ reducedMotion: 'reduce' })
+  await Promise.all(ids.map((uid, i) => emulatorDoc(january + uid, reply(two, i))))
+  await a.goto(url + '#schedule/view/2027-01')
+  await check(a, two, 'heat-two')
+  await a.getByText('내 일정 수정', { exact: true }).click()
+  await a.locator('.edit .day').first().waitFor()
+  assert.equal(await a.locator('.edit .day[data-heat]').count(), 0)
+
+  for (const name of ['박동기', '최준호', '윤민수', '정현우', '오지훈', '한지호']) {
+    const slot = ids.length + 1
+    const uid = 'heatMember' + slot
+    ids.push(uid)
+    await emulatorDoc('slots/' + slot, { uid: { stringValue: uid } })
+    await emulatorDoc('members/' + uid, { name: { stringValue: name }, slot: { integerValue: String(slot) } })
+  }
+  for (const [i, uid] of ids.entries()) await emulatorDoc(january + uid, reply(eight, i))
+  await a.goto(url + '#schedule/view/2027-01')
+  await a.locator('.legend').getByText('8 / 8명 응답').waitFor()
+  await check(a, eight, 'heat-eight')
+  await b.goto(url + '#schedule/view/2027-01')
+  await check(b, eight, 'heat-mobile')
+
+  // Home always follows the latest registration. Give it an isolated emulator-only
+  // copy of the January fixture without changing either existing summer meeting.
+  const copy = 'meetings/heatJanuaryFixture01'
+  for (const [i, uid] of ids.entries()) {
+    await emulatorDoc(copy + '/responses/' + uid + '_2027-01', {
+      ...reply(eight, i),
+      uid: { stringValue: uid },
+      month: { stringValue: '2027-01' },
+    })
+  }
+  await emulatorDoc(copy, {
+    title: { stringValue: firstTitle },
+    start: { stringValue: '2027-01-01' },
+    end: { stringValue: '2027-01-31' },
+    confirmed: { stringValue: '2027-01-09' },
+    createdAt: { timestampValue: new Date().toISOString() },
+  })
+  await a.locator('nav a[href="#home"]').click()
+  await check(a, eight, 'heat-home', true)
+  // Eight responses but no full turnout. The best five-person dates still get the deepest shade.
+  const partial = eight.map((n) => Math.floor((n * 5) / 8))
+  for (const [i, uid] of ids.entries()) await emulatorDoc(january + uid, reply(partial, i))
+  await emulatorDoc('months/2027-01', { confirmed: { nullValue: null } })
+  await b.goto(url + '#schedule/2027-01-16/2027-01')
+  await b.locator('.recommendation').getByText('응답 8명 중 최대 5명 참석 가능').waitFor()
+  await b.locator('.large .day.selected[data-heat="8"]').waitFor()
+  assert.equal(await b.locator('.large .day[data-heat="8"]').count(), 3)
+  await b
+    .locator('.calendar-pane')
+    .screenshot({ path: '.checks/availability-preview.png', animations: 'disabled' })
+  console.log('Attendance colors: 2 and 8 replies, fixed date, editor, desktop, mobile and home: OK')
+}
+
 async function main() {
   assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, '127.0.0.1:9198')
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8188')
@@ -324,6 +437,7 @@ async function main() {
   await a.locator('.cover').waitFor()
   assert.equal(await a.locator('.byline img').count(), 0)
   await shot(a, 'member-home')
+  await heatFlow(a, b)
   await a.locator('.byline a').click()
   await a.getByText('로그아웃').click()
   await a.locator('header button.google').waitFor()

@@ -6,6 +6,7 @@ import {
   meetingMonths,
   validateMeeting,
   rankDates,
+  heatStep,
   weekday,
   shiftMonth,
   monthDates,
@@ -14,6 +15,17 @@ import {
   dayReasons,
 } from '../src/schedule.ts'
 import { packDays, validName } from '../src/model.ts'
+
+test('attendance levels stretch to the most popular date even without a full turnout', () => {
+  assert.equal(heatStep(0, 0), 0)
+  for (let best = 1; best <= 8; best++) {
+    assert.equal(heatStep(0, best), 0)
+    assert.equal(heatStep(best, best), 8)
+    for (let count = 1; count <= best; count++) {
+      assert.ok(heatStep(count, best) > heatStep(count - 1, best))
+    }
+  }
+})
 
 test('first meeting preserves January document identity and full-month voting dates', () => {
   assert.deepEqual(firstMeeting, {
@@ -120,7 +132,10 @@ test('multi-month ranking counts only dates inside the meeting and keeps all bes
   ]
   const all = rankDates(meeting, replies, '2027-12-29')
   assert.equal(all.best, 2)
-  assert.deepEqual(all.dates.map((entry) => entry.count), [2, 1, 1, 2])
+  assert.deepEqual(
+    all.dates.map((entry) => entry.count),
+    [2, 1, 1, 2],
+  )
   assert.deepEqual(all.recommended, ['2027-12-30', '2028-01-02'])
   assert.deepEqual(rankDates(meeting, replies, '2027-12-31').recommended, ['2028-01-02'])
   assert.deepEqual(rankDates(meeting, replies, '2028-01-03').recommended, [])

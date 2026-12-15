@@ -827,9 +827,44 @@ dialog::backdrop {
   font-size: 12px;
   font-weight: 600;
 }
+[data-heat] {
+  background: var(--heat);
+  color: #113732;
+}
+.large .day[data-heat] {
+  border-color: #155b501a;
+}
+[data-heat='0'] {
+  --heat: #f7f9fb;
+  color: var(--muted);
+}
+[data-heat='1'] {
+  --heat: #e4f7f1;
+}
+[data-heat='2'] {
+  --heat: #caefe4;
+}
+[data-heat='3'] {
+  --heat: #afe7d8;
+}
+[data-heat='4'] {
+  --heat: #90ddc9;
+}
+[data-heat='5'] {
+  --heat: #65cbb5;
+}
+[data-heat='6'] {
+  --heat: #40b29c;
+}
+[data-heat='7'] {
+  --heat: #238270;
+  color: white;
+}
+[data-heat='8'] {
+  --heat: #10685d;
+  color: white;
+}
 .day.best {
-  background: var(--accent-soft);
-  color: var(--accent-strong);
   font-weight: 710;
 }
 .day.fixed,
@@ -851,7 +886,9 @@ dialog::backdrop {
 .day.selected {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
-.day.fixed.selected:not(.off) {
+.day.fixed.selected:not(.off),
+.day[data-heat].selected {
+  border-color: transparent;
   box-shadow:
     inset 0 0 0 2px var(--accent),
     inset 0 0 0 4px white;
@@ -881,27 +918,39 @@ dialog::backdrop {
 .legend {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 6px 12px;
   margin-top: 17px;
   color: var(--muted);
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
 }
-.legend span {
+.legend > span {
   display: flex;
   align-items: center;
   gap: 5px;
 }
-.legend span:last-child {
+.legend .response-total {
   margin-left: auto;
 }
-.legend i {
-  width: 13px;
-  height: 13px;
-  border-radius: 4px;
-  background: var(--accent-soft);
-  border: 1px solid #477ab9;
+.availability-scale > span:first-child {
+  margin-left: 3px;
 }
-.legend i.fixed-dot {
+.heat-steps {
+  display: flex;
+  width: clamp(64px, 18vw, 94px);
+  gap: 2px;
+}
+.heat-steps i {
+  flex: 1;
+  height: 12px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px #155b5014;
+}
+.fixed-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
   background: var(--accent);
 }
 .calendar-pane > .muted,
@@ -998,7 +1047,10 @@ dialog::backdrop {
   .icon-btn:hover:not(:disabled) {
     background: var(--accent-soft);
   }
-  .day:hover:not(.fixed, .off, .selected, :disabled) {
+  .day[data-heat]:hover:not(.selected) {
+    box-shadow: inset 0 0 0 2px currentColor;
+  }
+  .day:hover:not(.fixed, .off, .selected, :disabled, [data-heat]) {
     background: #d6e8ff;
     color: var(--accent-strong);
   }

@@ -106,6 +106,11 @@ export function dayReasons(rows: Period[], meeting?: MeetingDraft): Response['bl
   return blocked
 }
 
+// Stretch the scale to the best available day, even when no date suits everyone.
+export function heatStep(count: number, best: number) {
+  return best > 0 ? Math.round((count / best) * 8) : 0
+}
+
 // Only submitted responses count. An explicit empty map is a positive response.
 export function rankDates(meeting: MeetingDraft, responses: Response[], from = today()) {
   validateMeeting(meeting)
