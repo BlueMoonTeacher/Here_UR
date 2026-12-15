@@ -1,0 +1,225 @@
+import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth'
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocFromServer,
+  onSnapshot,
+  runTransaction,
+  setDoc,
+  updateDoc,
+  writeBatch,
+  type DocumentData,
+} from 'firebase/firestore'
+import { auth, db } from './firebase'
+import {
+  checkDate,
+  packDays,
+  validName,
+  type Access,
+  type JoinRequest,
+  type Member,
+  type MonthData,
+  type Response,
+} from './model'
+
+export type { Access, JoinRequest, Member, MonthData, Response }
+export { validName }
+
+type OnError = (error: Error) => void
+
+export async function login() {
+  const provider = new GoogleAuthProvider()
+  provider.setCustomParameters({ prompt: 'select_account' })
+  await signInWithPopup(auth, provider)
+}
+
+export function logout() {
+  return signOut(auth)
+}
+
+export function watchAuth(cb: (user: User | null) => void) {
+  return onAuthStateChanged(auth, cb)
+}
+
+function currentUser() {
+  const user = auth.currentUser
+  if (!user?.email || !user.emailVerified) {
+    throw new Error('인증된 Google 계정으로 다시 로그인해 주세요.')
+  }
+  return user
+}
+
+function asMember(uid: string, data: DocumentData): Member {
+  return { uid, name: data.name, slot: data.slot, isOwner: data.slot === 1 }
+}
+
+function asRequest(uid: string, data: DocumentData): JoinRequest {
+  return { uid, name: data.name, email: data.email }
+}
+
+export function watchAccess(uid: string, cb: (access: Access) => void, error: OnError) {
+  let member: Member | null | undefined
+  let request: JoinRequest | null | undefined
+  const emit = () => {
+    if (member !== undefined && request !== undefined) cb({ member, request })
+  }
+  // Never unlock the app from a local write or a previous session's cache.
+  const options = { includeMetadataChanges: true }
+  const offMember = onSnapshot(
+    doc(db, 'members', uid),
+    options,
+    (snap) => {
+      if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) return
+      member = snap.exists() ? asMember(uid, snap.data()) : null
+      emit()
+    },
+    error,
+  )
+  const offRequest = onSnapshot(
+    doc(db, 'requests', uid),
+    options,
+    (snap) => {
+      if (snap.metadata.fromCache || snap.metadata.hasPendingWrites) return
+      request = snap.exists() ? asRequest(uid, snap.data()) : null
+      emit()
+    },
+    error,
+  )
+  return () => {
+    offMember()
+    offRequest()
+  }
+}
+
+function checkedName(name: string) {
+  if (!validName(name)) throw new Error('성까지 포함한 한글 이름을 2~10자로 입력해 주세요.')
+  return name.trim().normalize('NFC')
+}
+
+export async function submitName(input: string) {
+  const { uid, email } = currentUser()
+  const name = checkedName(input)
+  const firstSlot = doc(db, 'slots', '1')
+  // Only the configured Google account may query the reserved slot. The owner
+  // email itself is never read by the app and is not included in the bundle.
+  let slot
+  try {
+    slot = await getDocFromServer(firstSlot)
+  } catch (err) {
+    if ((err as { code?: string }).code !== 'permission-denied') throw err
+    return setDoc(doc(db, 'requests', uid), { name, email })
+  }
+  if (slot.exists()) throw new Error('이미 등록된 모임장 계정이 있어요.')
+  const batch = writeBatch(db)
+  batch.set(firstSlot, { uid })
+  batch.set(doc(db, 'members', uid), { name, slot: 1 })
+  await batch.commit()
+}
+
+export async function rename(name: string) {
+  await updateDoc(doc(db, 'members', currentUser().uid), { name: checkedName(name) })
+}
+
+export function watchMembers(cb: (members: Member[]) => void, error: OnError) {
+  return onSnapshot(
+    collection(db, 'members'),
+    (snapshot) => {
+      cb(snapshot.docs.map((d) => asMember(d.id, d.data())).sort((a, b) => a.slot - b.slot))
+    },
+    error,
+  )
+}
+
+export function watchRequests(cb: (requests: JoinRequest[]) => void, error: OnError) {
+  return onSnapshot(
+    collection(db, 'requests'),
+    (snapshot) => {
+      cb(snapshot.docs.map((d) => asRequest(d.id, d.data())))
+    },
+    error,
+  )
+}
+
+export async function approve(request: JoinRequest) {
+  const pending = doc(db, 'requests', request.uid)
+  const slots = Array.from({ length: 7 }, (_, i) => doc(db, 'slots', String(i + 2)))
+  await runTransaction(db, async (tx) => {
+    const [latest, ...taken] = await Promise.all([pending, ...slots].map((ref) => tx.get(ref)))
+    if (latest?.get('name') !== request.name || latest.get('email') !== request.email) {
+      throw new Error('신청 내용이 바뀌었어요. 다시 확인해 주세요.')
+    }
+    const free = taken.find((s) => !s.exists())
+    if (!free) throw new Error('회원 8명이 모두 등록됐어요.')
+    tx.set(free.ref, { uid: request.uid })
+    tx.set(doc(db, 'members', request.uid), { name: request.name, slot: Number(free.id) })
+    tx.delete(pending)
+  })
+}
+
+export async function deny(uid: string) {
+  await deleteDoc(doc(db, 'requests', uid))
+}
+
+export function watchMonth(month: string, cb: (data: MonthData) => void, error: OnError) {
+  let responses: Response[] | undefined
+  let confirmed: string | null | undefined
+  const emit = () => {
+    if (responses && confirmed !== undefined) cb({ responses, confirmed })
+  }
+  const offResponses = onSnapshot(
+    collection(db, 'months', month, 'responses'),
+    (snapshot) => {
+      responses = snapshot.docs.map((d) => ({
+        uid: d.id,
+        blocked: Object.fromEntries(
+          Object.entries(d.get('days') as Record<string, string>).map(([day, text]) => [
+            month + '-' + day,
+            text,
+          ]),
+        ),
+      }))
+      emit()
+    },
+    error,
+  )
+  const offDate = onSnapshot(
+    doc(db, 'months', month),
+    (snapshot) => {
+      confirmed = snapshot.get('confirmed') ?? null
+      emit()
+    },
+    error,
+  )
+  return () => {
+    offResponses()
+    offDate()
+  }
+}
+
+export async function saveResponse(month: string, blocked: Response['blocked']) {
+  const ref = doc(db, 'months', month, 'responses', currentUser().uid)
+  await setDoc(ref, { days: packDays(month, blocked) })
+}
+
+export async function confirmDate(month: string, date: string | null) {
+  if (date !== null) checkDate(month, date)
+  await setDoc(doc(db, 'months', month), { confirmed: date })
+}
+
+export function watchDecisions(cb: (decisions: Record<string, string>) => void, error: OnError) {
+  return onSnapshot(
+    collection(db, 'decisions'),
+    (snapshot) => {
+      cb(Object.fromEntries(snapshot.docs.map((d) => [d.id, d.get('text')])))
+    },
+    error,
+  )
+}
+
+export async function saveDecision(id: string, text: string) {
+  const ref = doc(db, 'decisions', id)
+  if (text.trim().length > 500) throw new Error('의결 내용은 500자까지 입력할 수 있어요.')
+  if (text.trim()) await setDoc(ref, { text: text.trim() })
+  else await deleteDoc(ref)
+}

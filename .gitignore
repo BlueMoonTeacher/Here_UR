@@ -1,0 +1,11 @@
+node_modules/
+dist/
+src/firebase-web.json
+.firebase/
+.env*
+!.env.example
+*.log
+*.local
+.checks/
+coverage/
+*.tsbuildinfo

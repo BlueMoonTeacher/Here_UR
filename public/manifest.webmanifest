@@ -1,0 +1,13 @@
+{
+  "name": "Here UR · 유아과 13학번",
+  "short_name": "Here UR",
+  "lang": "ko",
+  "display": "standalone",
+  "theme_color": "#ffffff",
+  "background_color": "#f7f8fa",
+  "start_url": "/",
+  "icons": [
+    { "src": "/gull.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "/gull-192.png", "type": "image/png", "sizes": "192x192" }
+  ]
+}

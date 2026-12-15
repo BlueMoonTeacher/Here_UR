@@ -1,0 +1,309 @@
+import { createRoot } from 'react-dom/client'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import {
+  BookOpen,
+  CalendarDays,
+  ChevronRight,
+  House,
+  Images,
+  LogOut,
+  Send,
+  UsersRound,
+  X,
+} from 'lucide-react'
+import {
+  login,
+  logout,
+  watchAccess,
+  watchAuth,
+  watchDecisions,
+  watchMembers,
+  watchMonth,
+  watchRequests,
+  type Access,
+  type JoinRequest,
+  type Member,
+  type MonthData,
+} from './data'
+import { dateText, monthText, startMonth } from './schedule'
+import { Avatar, errorMessage, Gate, go, GoogleButton, SessionContext, share, useGroup } from './ui'
+import Agenda, { AgendaPreview, Dues } from './Agenda'
+import Schedule, { Calendar, EditButton } from './CalendarPage'
+import Members, { Join } from './Members'
+import '@fontsource/pacifico/latin-400.css'
+import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css'
+import './styles.css'
+
+const Gallery = lazy(() => import('./Gallery'))
+const sections = [
+  { path: 'home', title: '홈', icon: House },
+  { path: 'schedule', title: '일정 조율', icon: CalendarDays },
+  { path: 'rules', title: '계칙과 안건', icon: BookOpen },
+  { path: 'gallery', title: '사진첩', icon: Images },
+  { path: 'members', title: '멤버', icon: UsersRound },
+]
+
+function Navigation({ page }: { page: string }) {
+  const { me, requests } = useGroup()
+  return (
+    <header>
+      <div className="shell top">
+        <a className="wordmark" href="#home" aria-label="Here UR 홈">
+          Here UR
+          <svg viewBox="0 0 64 14" fill="none" aria-hidden="true">
+            <path d="M3 10Q30 -1 61 6Q31 6 4 13Z" fill="currentColor" />
+          </svg>
+        </a>
+        <nav aria-label="주 메뉴">
+          {sections.map(({ path, title, icon: Icon }) => (
+            <a key={path} href={'#' + path} aria-current={page === path ? 'page' : undefined}>
+              <Icon size={21} strokeWidth={page === path ? 2.4 : 1.9} />
+              {title}
+              {path === 'members' && requests.length > 0 && <small>{requests.length}</small>}
+            </a>
+          ))}
+        </nav>
+        {me ? (
+          <a href="#members" className="user row" aria-label="내 계정">
+            <Avatar member={me} />
+            {me.name}
+          </a>
+        ) : (
+          <GoogleButton />
+        )}
+      </div>
+    </header>
+  )
+}
+
+function Home() {
+  const { me, data, month, notify } = useGroup()
+  const mon = Number(month.slice(5))
+  const season =
+    mon === 1 || mon === 2 || mon === 12 ? '겨울방학' : mon === 7 || mon === 8 ? '여름방학' : mon + '월'
+  return (
+    <div className="columns home">
+      <div className="home-left">
+        <article className="panel post">
+          <div className="between byline">
+            <a className="row" href="#members">
+              <div className="story">
+                <img src="/gull-192.png" alt="" />
+              </div>
+              <div>
+                <b>부산교대 유아과 13학번</b>
+                <span>남자 동기 모임 · 정원 8명</span>
+              </div>
+            </a>
+            <button
+              className="icon-btn"
+              title="모임 링크 공유"
+              aria-label="모임 링크 공유"
+              onClick={() => share(notify)}
+            >
+              <Send size={23} />
+            </button>
+          </div>
+          <img
+            className="cover"
+            src="/busan.webp"
+            fetchPriority="high"
+            width="1672"
+            height="941"
+            alt="광안대교가 보이는 바닷가에서 어깨동무한 여덟 친구 일러스트"
+          />
+          <div className="post-body">
+            <div className="row wrap">
+              <h1>
+                {month.slice(0, 4)} {season} 모임
+              </h1>
+              <span className="tag dot">
+                {data?.confirmed ? '일정 확정' : me && data ? '조율 중' : '일정 조율'}
+              </span>
+            </div>
+            <p>
+              {data?.confirmed
+                ? dateText(data.confirmed) + '에 만나요!'
+                : mon + '월에 안 되는 날을 알려줘. 가장 많이 모일 수 있는 날로 잡자!'}
+            </p>
+            <EditButton />
+          </div>
+        </article>
+        <AgendaPreview />
+      </div>
+      <div className="home-right">
+        <aside className="panel pad glance">
+          <Calendar mini choose={(date) => go('schedule/' + date)} />
+          <a className="between calendar-link" href="#schedule">
+            {data?.confirmed
+              ? dateText(data.confirmed) + ' 확정'
+              : me && data
+                ? data.responses.length + ' / 8명 응답'
+                : '일정 현황 보기'}
+            <ChevronRight size={18} />
+          </a>
+        </aside>
+        <Dues />
+      </div>
+    </div>
+  )
+}
+
+function App() {
+  const [hash, setHash] = useState(location.hash)
+  const [route, sub] = hash.slice(1).split('/')
+  const page = sections.find((s) => s.path === route)?.path || 'home'
+  const [uid, setUid] = useState<string | null>()
+  const [access, setAccess] = useState<Access | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [join, setJoin] = useState(false)
+  const [members, setMembers] = useState<Member[]>([])
+  const [requests, setRequests] = useState<JoinRequest[]>([])
+  const [month, changeMonth] = useState(startMonth)
+  const [data, setData] = useState<MonthData | null>(null)
+  const [decisions, setDecisions] = useState<Record<string, string>>({})
+  const [message, setMessage] = useState('')
+  const [failure, setFailure] = useState('')
+  const me = access?.member ?? null
+  const ready = uid !== undefined && (!uid || access !== null)
+  const report = useCallback((e: Error) => setFailure(errorMessage(e)), [])
+  function setMonth(next: string) {
+    if (next === month) return
+    setData(null)
+    changeMonth(next)
+  }
+  useEffect(() => {
+    function routeChange(event: HashChangeEvent) {
+      const previous = new URL(event.oldURL).hash
+      setHash(location.hash)
+      if (previous.startsWith('#rules/') && location.hash.startsWith('#rules/')) return
+      window.scrollTo(0, 0)
+    }
+    window.addEventListener('hashchange', routeChange)
+    return () => window.removeEventListener('hashchange', routeChange)
+  }, [])
+  useEffect(() => {
+    document.title =
+      page === 'home'
+        ? 'Here UR · 부산교대 유아과 13학번'
+        : (sections.find((s) => s.path === page)?.title ?? monthText(month)) + ' · Here UR'
+  }, [page, month])
+  useEffect(() => {
+    if (!message) return
+    const timer = setTimeout(() => setMessage(''), 3200)
+    return () => clearTimeout(timer)
+  }, [message])
+  useEffect(
+    () =>
+      watchAuth((user) => {
+        setAccess(null)
+        setFailure('')
+        setMembers([])
+        setDecisions({})
+        setRequests([])
+        setData(null)
+        setUid(user?.uid ?? null)
+        setJoin(!!user)
+      }),
+    [],
+  )
+  useEffect(() => {
+    if (uid) return watchAccess(uid, setAccess, report)
+  }, [uid, report])
+  const active = me?.uid
+  const admin = me?.isOwner
+  useEffect(() => {
+    if (!active) return
+    const stopMembers = watchMembers(setMembers, report)
+    const stopDecisions = watchDecisions(setDecisions, report)
+    const stopRequests = admin ? watchRequests(setRequests, report) : undefined
+    return () => {
+      stopMembers()
+      stopDecisions()
+      stopRequests?.()
+    }
+  }, [active, admin, report])
+  useEffect(() => {
+    if (active) return watchMonth(month, setData, report)
+  }, [active, month, report])
+
+  async function enter() {
+    if (uid) {
+      setJoin(true)
+      return
+    }
+    setBusy(true)
+    try {
+      await login()
+    } catch (err) {
+      setMessage(errorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <SessionContext.Provider
+      value={{
+        me,
+        members,
+        requests,
+        data,
+        decisions,
+        month,
+        setMonth,
+        notify: setMessage,
+        enter,
+        pending: !!uid,
+        busy,
+        ready,
+      }}
+    >
+      <Navigation page={page} />
+      <main key={uid || 'guest'} className="shell">
+        {failure && (
+          <div className="panel pad between wrap section" role="alert">
+            <p className="error">{failure}</p>
+            <div className="row">
+              <button className="link" onClick={() => location.reload()}>
+                다시 시도
+              </button>
+              <button className="link" onClick={() => logout()}>
+                <LogOut size={16} />
+                로그아웃
+              </button>
+            </div>
+          </div>
+        )}
+        {page === 'home' ? (
+          <Home />
+        ) : page === 'schedule' ? (
+          <Schedule key={month + sub} action={sub} />
+        ) : page === 'rules' ? (
+          <Agenda topic={sub} />
+        ) : page === 'members' ? (
+          <Members />
+        ) : me ? (
+          <Suspense fallback={<p>사진첩을 여는 중이에요.</p>}>
+            <Gallery me={me} members={members} notify={setMessage} />
+          </Suspense>
+        ) : (
+          <Gate
+            title="우리끼리 보는 사진첩"
+            desc="로그인하고 가입 승인을 받으면 모임별로 사진을 모아볼 수 있어요."
+          />
+        )}
+      </main>
+      {uid && access && !me && join && <Join request={access.request} close={() => setJoin(false)} />}
+      {message && (
+        <div role="status" className="toast">
+          {message}
+          <button aria-label="알림 닫기" onClick={() => setMessage('')}>
+            <X size={18} />
+          </button>
+        </div>
+      )}
+    </SessionContext.Provider>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(<App />)

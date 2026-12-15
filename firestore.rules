@@ -1,0 +1,198 @@
+rules_version = '2';
+
+// Data model (all fields required, unknown fields rejected):
+// config/private {ownerEmail} is provisioned out of band and never served to clients.
+// requests/{uid} {name, email} is private to the applicant and the approving owner.
+// members/{uid} {name, slot: int} and slots/{1..8} {uid} bind each other atomically.
+// Slot 1 is reserved. Only a member's own name can change after admission.
+// months/{YYYY-MM}/responses/{uid} {days: {DD: reason}} can exist before a
+// date is confirmed. {} means explicitly available all month. No doc = no reply.
+// months/{YYYY-MM} {confirmed: YYYY-MM-DD or null}, decisions/{topic} {text}.
+// albums/{id} {uid, title, date, createdAt}, photos/{id} inside each album
+// {uid, caption, createdAt, likes: {uid: true}}. Only likes can change.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true;
+    }
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+    function isMember() {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/members/$(request.auth.uid));
+    }
+    function isConfiguredOwner() {
+      return isAuthenticated()
+        && request.auth.token.email == get(/databases/$(database)/documents/config/private).data.ownerEmail;
+    }
+    function isAdmin() {
+      return isConfiguredOwner()
+        && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.slot == 1;
+    }
+    function fields(names) {
+      return request.resource.data.keys().hasAll(names)
+        && request.resource.data.keys().hasOnly(names);
+    }
+    function uidUnchanged() {
+      return request.resource.data.uid == request.auth.uid;
+    }
+    function uidNotModified() {
+      return request.resource.data.uid == resource.data.uid;
+    }
+    function validUid(uid) {
+      return uid is string && uid.matches('[a-zA-Z0-9_-]{1,128}');
+    }
+    function validName(name) {
+      return name is string && name.matches('[가-힣]{2,10}');
+    }
+    function validText(text, max) {
+      return text is string && text.size() <= max && text.trim().size() > 0;
+    }
+    function validMonth(month) {
+      return month.matches('20[0-9]{2}-(0[1-9]|1[0-2])');
+    }
+    function monthLength(month) {
+      return month.matches('20[0-9]{2}-02')
+        ? (month.matches('20([02468][048]|[13579][26])-02') ? 29 : 28)
+        : (month.matches('20[0-9]{2}-(04|06|09|11)') ? 30 : 31);
+    }
+    function validDate(date) {
+      return date is string && date.matches('20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])')
+        && int(date[8:10]) <= monthLength(date[0:7]);
+    }
+
+    match /requests/{uid} {
+      function validRequest(data) {
+        return fields(['name', 'email']) && validName(data.name)
+          && data.email is string && data.email.size() <= 254
+          && data.email == request.auth.token.email;
+      }
+      allow get: if isOwner(uid);
+      allow read, delete: if isAdmin();
+      allow create, update: if isOwner(uid) && validUid(uid)
+        && !exists(/databases/$(database)/documents/members/$(uid))
+        && validRequest(request.resource.data);
+    }
+
+    match /members/{uid} {
+      function validMember(data) {
+        return fields(['name', 'slot']) && validName(data.name)
+          && data.slot is int && data.slot >= 1 && data.slot <= 8;
+      }
+      function reservedTogether(slot) {
+        let id = string(slot);
+        return !exists(/databases/$(database)/documents/slots/$(id))
+          && getAfter(/databases/$(database)/documents/slots/$(id)).data.uid == uid;
+      }
+      function admitsApplicant(data) {
+        let pending = /databases/$(database)/documents/requests/$(uid);
+        return data.slot > 1 && isAdmin()
+          && get(pending).data.name == data.name && !existsAfter(pending);
+      }
+      allow get: if isOwner(uid);
+      allow read: if isMember();
+      allow create: if validUid(uid) && validMember(request.resource.data)
+        && ((request.resource.data.slot == 1 && isOwner(uid) && isConfiguredOwner())
+          || admitsApplicant(request.resource.data))
+        && reservedTogether(request.resource.data.slot);
+      allow update: if isOwner(uid) && validMember(request.resource.data)
+        && request.resource.data.slot == resource.data.slot;
+    }
+    match /slots/{slot} {
+      function validReservation(uid) {
+        return fields(['uid']) && validUid(uid) && slot.matches('[1-8]')
+          && !exists(/databases/$(database)/documents/members/$(uid))
+          && getAfter(/databases/$(database)/documents/members/$(uid)).data.slot == int(slot);
+      }
+      allow get: if (slot == '1' && isConfiguredOwner()) || isAdmin();
+      allow create: if isConfiguredOwner() && validReservation(request.resource.data.uid);
+    }
+
+    match /months/{month} {
+      function validConfirmation(date) {
+        return fields(['confirmed']) && validMonth(month)
+          && (date == null || (validDate(date) && date[0:7] == month));
+      }
+      allow get: if isMember();
+      allow create, update: if isAdmin() && validConfirmation(request.resource.data.confirmed);
+
+      match /responses/{uid} {
+        function validDay(days, key) {
+          // An absent date is free. Keep the per-day check compact so the
+          // full 31-day response fits within the rules expression budget.
+          let reason = days.get(key, '-');
+          return reason is string && reason.size() <= 100 && reason.trim() != '';
+        }
+        // Firestore rules have no loops. Check every allowed day, even on updates.
+        function validResponse(d) {
+          let length = monthLength(month);
+          return fields(['days']) && validMonth(month) && d is map
+            && d.size() <= length
+            && d.keys().hasOnly(['01','02','03','04','05','06','07','08','09','10',
+              '11','12','13','14','15','16','17','18','19','20',
+              '21','22','23','24','25','26','27','28','29','30','31'])
+            && (length >= 29 || !('29' in d))
+            && (length >= 30 || !('30' in d))
+            && (length >= 31 || !('31' in d))
+            && validDay(d,'01') && validDay(d,'02') && validDay(d,'03') && validDay(d,'04')
+            && validDay(d,'05') && validDay(d,'06') && validDay(d,'07') && validDay(d,'08')
+            && validDay(d,'09') && validDay(d,'10') && validDay(d,'11') && validDay(d,'12')
+            && validDay(d,'13') && validDay(d,'14') && validDay(d,'15') && validDay(d,'16')
+            && validDay(d,'17') && validDay(d,'18') && validDay(d,'19') && validDay(d,'20')
+            && validDay(d,'21') && validDay(d,'22') && validDay(d,'23') && validDay(d,'24')
+            && validDay(d,'25') && validDay(d,'26') && validDay(d,'27') && validDay(d,'28')
+            && validDay(d,'29') && validDay(d,'30') && validDay(d,'31');
+        }
+        allow read: if isMember();
+        allow create, update: if isOwner(uid) && isMember() && validResponse(request.resource.data.days);
+      }
+    }
+
+    match /decisions/{topic} {
+      function validDecision(data) {
+        return topic.matches('[a-zA-Z0-9_-]{1,48}')
+          && fields(['text']) && validText(data.text, 500);
+      }
+      allow read: if isMember();
+      allow create, update: if isAdmin() && validDecision(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /albums/{albumId} {
+      function validAlbum(data) {
+        return albumId.matches('[A-Za-z0-9]{20}') && fields(['uid', 'title', 'date', 'createdAt'])
+          && validUid(data.uid) && validText(data.title, 50) && validDate(data.date)
+          && data.createdAt == request.time;
+      }
+      allow read: if isMember();
+      allow create: if isMember() && uidUnchanged() && validAlbum(request.resource.data);
+
+      match /photos/{photoId} {
+        function inAlbum() {
+          return isMember() && exists(/databases/$(database)/documents/albums/$(albumId));
+        }
+        function validPhoto(data) {
+          return photoId.matches('[A-Za-z0-9]{20}')
+            && fields(['uid', 'caption', 'createdAt', 'likes']) && validUid(data.uid)
+            && data.caption is string && data.caption.size() <= 120
+            && data.createdAt is timestamp && data.likes is map && data.likes.size() <= 8;
+        }
+        function ownLike(data) {
+          let uid = request.auth.uid;
+          return data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+            && data.likes.diff(resource.data.likes).affectedKeys().hasOnly([uid])
+            && (!(uid in data.likes) || data.likes[uid] == true);
+        }
+        allow read: if inAlbum();
+        allow create: if inAlbum() && uidUnchanged() && validPhoto(request.resource.data)
+          && request.resource.data.createdAt == request.time && request.resource.data.likes.size() == 0;
+        allow update: if inAlbum() && uidNotModified()
+          && validPhoto(request.resource.data) && ownLike(request.resource.data);
+        allow delete: if inAlbum() && isOwner(resource.data.uid);
+      }
+    }
+  }
+}

@@ -1,0 +1,33 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function member() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true
+        && firestore.exists(/databases/(default)/documents/members/$(request.auth.uid));
+    }
+
+    // Paths are derived from IDs. Listing objects and replacing uploads are disabled.
+    match /albums/{albumId}/{uid}/{photoId}/{file} {
+      function owner() {
+        return request.auth.uid == uid;
+      }
+      function validImage() {
+        return albumId.matches('[A-Za-z0-9]{20}') && photoId.matches('[A-Za-z0-9]{20}')
+          && request.resource.contentType == 'image/jpeg'
+          && request.resource.size > 0
+          && ((file == 'thumb.jpg' && request.resource.size <= 512 * 1024)
+            || (file == 'full.jpg' && request.resource.size <= 6 * 1024 * 1024));
+      }
+
+      allow create: if resource == null && member() && owner() && validImage()
+        && firestore.exists(/databases/(default)/documents/albums/$(albumId));
+      // The uploader can preview a local snapshot while its Firestore write is pending.
+      allow get: if member() && (owner()
+        || firestore.get(/databases/(default)/documents/albums/$(albumId)/photos/$(photoId)).data.uid == uid);
+      // Permit the uploader to clean up after a failed Firestore write.
+      allow delete: if member() && owner();
+    }
+  }
+}
