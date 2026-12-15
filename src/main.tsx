@@ -108,9 +108,9 @@ function Home() {
           </div>
           <img
             className="cover"
-            src="/gwangalli-summer.webp"
+            src="/gwangalli-3f61ca42.webp"
             fetchPriority="high"
-            width="1672"
+            width="1670"
             height="941"
             alt="여름 광안리 바닷가에서 광안대교를 배경으로 어깨동무한 유아과 동기 여덟 명의 일러스트"
           />
