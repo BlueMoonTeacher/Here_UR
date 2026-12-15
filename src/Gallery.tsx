@@ -1,16 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import {
-  Camera,
-  ChevronLeft,
-  ChevronRight,
-  Heart,
-  ImageOff,
-  ImagePlus,
-  Images,
-  Plus,
-  Trash2,
-  X,
-} from 'lucide-react'
+import { Icon } from './icons'
 import type { Member } from './data'
 import { dateText, today } from './schedule'
 import {
@@ -68,7 +57,7 @@ function Modal({
 function CloseButton({ close, busy }: { close: Close; busy?: boolean }) {
   return (
     <button type="button" className="icon-btn" disabled={busy} aria-label="닫기" onClick={close}>
-      <X size={22} />
+      <Icon name="close" size={22} />
     </button>
   )
 }
@@ -122,7 +111,7 @@ function Picture({ photo, full = false }: { photo: Photo; full?: boolean }) {
             사진 다시 불러오기
           </button>
         ) : (
-          <ImageOff size={22} aria-label="사진 불러오기 실패" />
+          <small>표시 실패</small>
         )
       ) : (
         url && <img src={url} alt={photo.caption || '모임 사진'} onError={() => setFailed(true)} />
@@ -197,7 +186,7 @@ function Preview({ file, remove, busy }: { file: File; remove: Close; busy: bool
     <div className="gallery-preview">
       {url && <img src={url} alt={file.name} />}
       <button onClick={remove} disabled={busy} aria-label={file.name + ' 선택 취소'}>
-        <X size={18} />
+        <Icon name="close" size={18} />
       </button>
     </div>
   )
@@ -358,10 +347,10 @@ function Viewer({
           {count > 1 && !confirm && (
             <>
               <button className="gallery-prev" aria-label="이전 사진" onClick={() => move(-1)}>
-                <ChevronLeft />
+                <Icon name="left" size={22} />
               </button>
               <button className="gallery-next" aria-label="다음 사진" onClick={() => move(1)}>
-                <ChevronRight />
+                <Icon name="right" size={22} />
               </button>
             </>
           )}
@@ -369,12 +358,12 @@ function Viewer({
         <div className="gallery-detail">
           <div className="between">
             <button className="gallery-like" aria-pressed={liked} disabled={liking || busy} onClick={like}>
-              <Heart size={24} fill={liked ? 'currentColor' : 'none'} />
+              <Icon name="heart" active={liked} />
               좋아요{likes ? ` ${likes}개` : ''}
             </button>
             {photo.uid === uid && !confirm && (
-              <button className="icon-btn" aria-label="사진 삭제" onClick={() => setConfirm(true)}>
-                <Trash2 size={20} />
+              <button className="link danger" aria-label="사진 삭제" onClick={() => setConfirm(true)}>
+                삭제
               </button>
             )}
           </div>
@@ -428,13 +417,11 @@ function AlbumFeed({ album, photos, me, members, notify }: GalleryProps & { albu
           }}
         />
         <button className="primary" onClick={() => picker.current?.click()}>
-          <ImagePlus size={18} />
           사진 올리기
         </button>
       </div>
       {photos.length === 0 ? (
         <div className="gallery-empty panel">
-          <Camera size={42} strokeWidth={1.5} />
           <h3>첫 사진 올리기</h3>
           <p className="muted">한 번에 여러 장 선택 가능</p>
         </div>
@@ -502,7 +489,6 @@ export default function Gallery(props: GalleryProps) {
         <h1 className="page-title">사진첩</h1>
         {!creating && (
           <button className={album ? 'secondary' : 'primary'} onClick={() => setCreating(true)}>
-            <Plus size={18} />
             사진첩 만들기
           </button>
         )}
@@ -537,7 +523,6 @@ export default function Gallery(props: GalleryProps) {
       ) : !album ? (
         !creating && (
           <div className="gallery-empty panel">
-            <Images size={46} strokeWidth={1.5} />
             <h2>여덟 명이 함께 쓰는 사진첩</h2>
             <p className="muted">
               모임 이름과 날짜로 새 사진첩 추가
@@ -555,10 +540,17 @@ export default function Gallery(props: GalleryProps) {
                 <button
                   key={item.id}
                   aria-label={item.title}
+                  aria-description={dateText(item.date)}
                   aria-pressed={album.id === item.id}
                   onClick={() => setSelected(item.id)}
                 >
-                  <span>{cover ? <Picture photo={cover} /> : <Images size={24} />}</span>
+                  <span>
+                    {cover ? (
+                      <Picture photo={cover} />
+                    ) : (
+                      <time dateTime={item.date}>{item.date.slice(5).replace('-', '.')}</time>
+                    )}
+                  </span>
                   <strong>{item.title}</strong>
                 </button>
               )

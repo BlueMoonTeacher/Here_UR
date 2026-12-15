@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { JoinRequest, Member, MonthData, MeetingTopic } from './data'
-import { X } from 'lucide-react'
+import { Icon } from './icons'
 
 type Session = {
   me: Member | null
@@ -89,7 +89,7 @@ export function Modal({ children, title, close }: { children: ReactNode; title: 
         <div className="between">
           <h2>{title}</h2>
           <button className="icon-btn" aria-label="닫기" onClick={close}>
-            <X />
+            <Icon name="close" size={22} />
           </button>
         </div>
         {children}
@@ -125,7 +125,7 @@ export function GoogleButton() {
 }
 export function Avatar({ member }: { member: Member }) {
   return (
-    <span aria-hidden="true" className={'avatar color-' + (member.slot % 4)}>
+    <span aria-hidden="true" className="avatar">
       {member.name.slice(-2)}
     </span>
   )
@@ -133,7 +133,6 @@ export function Avatar({ member }: { member: Member }) {
 export function Gate({ title, desc }: { title: string; desc: string }) {
   return (
     <section className="panel gate">
-      <img className="gull" src="/gull-192.png" alt="" />
       <h2>{title}</h2>
       <p className="muted">{desc}</p>
       <GoogleButton />

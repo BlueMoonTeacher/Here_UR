@@ -1,5 +1,4 @@
 import { useId, useState } from 'react'
-import { Clock3, LogOut, Pencil, UserPlus } from 'lucide-react'
 import { approve, deny, logout, rename, submitName, validName, type JoinRequest } from './data'
 import { auth } from './firebase'
 import { Avatar, Gate, Modal, share, useAction, useGroup } from './ui'
@@ -89,13 +88,10 @@ export function Join({ request, close }: { request: JoinRequest | null; close: (
       <div className="stack">
         {request && pending ? (
           <>
-            <div className="row">
-              <Clock3 className="accent" size={20} />
-              <strong>{request.name}님</strong>
-            </div>
+            <strong>{request.name}님</strong>
             <p>모임장 승인 후 일정과 사진첩 이용 가능</p>
             <button className="secondary full" disabled={waiting} onClick={() => setCorrecting(true)}>
-              <Pencil size={16} /> 신청 이름 수정
+              신청 이름 수정
             </button>
           </>
         ) : (
@@ -123,7 +119,7 @@ export function Join({ request, close }: { request: JoinRequest | null; close: (
               })
             }
           >
-            <LogOut size={16} /> 로그아웃
+            로그아웃
           </button>
         </div>
         {error}
@@ -184,7 +180,7 @@ export default function Members() {
         <h1>멤버</h1>
         {!full && (
           <button className="primary compact" onClick={() => share(notify)}>
-            <UserPlus size={17} /> 친구 초대
+            친구 초대
           </button>
         )}
       </div>
@@ -231,7 +227,7 @@ export default function Members() {
             </div>
             {member.uid === me.uid && (
               <button className="link" onClick={() => setEditing(true)}>
-                <Pencil size={15} /> 이름 수정
+                이름 수정
               </button>
             )}
           </div>
@@ -239,7 +235,7 @@ export default function Members() {
         {!full && <p className="listing muted small">초대 링크로 가입 신청 후 모임장 승인 필요</p>}
       </section>
       <button className="link" disabled={waiting} onClick={() => run(logout)}>
-        <LogOut size={17} /> 로그아웃
+        로그아웃
       </button>
       {error}
       {editing && (

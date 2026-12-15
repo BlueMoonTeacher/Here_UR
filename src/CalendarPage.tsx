@@ -1,15 +1,6 @@
 import { useState } from 'react'
-import {
-  CalendarCheck,
-  CalendarPlus,
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  CircleCheck,
-  Pencil,
-  X,
-} from 'lucide-react'
 import { confirmDate, saveResponse, type Response } from './data'
+import { Icon } from './icons'
 import {
   days,
   dayReasons,
@@ -54,7 +45,7 @@ export function Calendar({
               disabled={month <= firstMonth}
               onClick={() => setMonth(shiftMonth(month, -1))}
             >
-              <ChevronLeft />
+              <Icon name="left" size={22} />
             </button>
             <button
               className="icon-btn"
@@ -62,7 +53,7 @@ export function Calendar({
               disabled={month >= '2099-12'}
               onClick={() => setMonth(shiftMonth(month, 1))}
             >
-              <ChevronRight />
+              <Icon name="right" size={22} />
             </button>
           </div>
         )}
@@ -105,9 +96,9 @@ export function Calendar({
               {blocked && date === selected ? (
                 <small>시작</small>
               ) : off ? (
-                <small>불참{fixed && <Check aria-label="확정일" size={10} />}</small>
+                <small>불참{fixed && <Icon name="check" size={10} />}</small>
               ) : fixed ? (
-                <small>{mini ? <Check size={11} /> : '확정'}</small>
+                <small>{mini ? <Icon name="check" size={11} /> : '확정'}</small>
               ) : counts && !mini ? (
                 <small>{count}명</small>
               ) : null}
@@ -141,7 +132,6 @@ export function EditButton() {
   const entered = data?.responses.some((r) => r.uid === me?.uid)
   return (
     <a href="#schedule/edit" className="primary full">
-      {entered ? <Pencil size={19} /> : <CalendarPlus size={20} />}
       {entered ? '내 일정 수정' : '내 일정 입력'}
     </a>
   )
@@ -265,7 +255,7 @@ function Editor({ initial }: { initial: Response['blocked'] }) {
                       setAnchor('')
                     }}
                   >
-                    <X size={18} />
+                    <Icon name="close" size={18} />
                   </button>
                 </div>
                 <input
@@ -362,7 +352,6 @@ function Attendance({ date }: { date: string }) {
             })
           }
         >
-          <CalendarCheck size={18} />
           {fixed ? '확정 취소' : data.confirmed ? '이날로 변경' : '이날로 확정'}
         </button>
       )}
@@ -393,7 +382,7 @@ export default function Schedule({ action }: { action?: string }) {
         <h1>{editing ? '내 일정 입력' : '일정 조율'}</h1>
         {editing && (
           <a className="link" href="#schedule">
-            <ChevronLeft size={17} />
+            <Icon name="left" size={17} />
             일정 현황
           </a>
         )}
@@ -420,9 +409,7 @@ export default function Schedule({ action }: { action?: string }) {
                   <b>
                     {shortDate(focus)} · {data?.responses.length ? count + '명 가능' : '응답 대기'}
                   </b>
-                  <span className="link">
-                    상세 보기 <ChevronRight size={16} />
-                  </span>
+                  <span className="link">상세 보기</span>
                 </button>
               )}
               {me && <EditButton />}
@@ -433,7 +420,6 @@ export default function Schedule({ action }: { action?: string }) {
               <section className="panel pad recommendation">
                 {data?.confirmed && (
                   <button className="link" onClick={() => setPicked(data.confirmed!)}>
-                    <CircleCheck size={18} />
                     {shortDate(data.confirmed)} 모임 확정
                   </button>
                 )}

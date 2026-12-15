@@ -83,6 +83,15 @@ button:not(:disabled):active,
 svg {
   flex: none;
 }
+.icon.selected .surface {
+  fill: currentColor;
+}
+.icon.selected .detail {
+  stroke: white;
+}
+.icon.selected .pier {
+  stroke-width: 3.4;
+}
 :focus-visible {
   outline: 3px solid #148065;
   outline-offset: 3px;
@@ -244,8 +253,8 @@ p {
   padding: 8px 13px;
 }
 .icon-btn {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   flex-shrink: 0;
 }
@@ -271,13 +280,6 @@ p {
   padding: 4px 10px;
   white-space: nowrap;
 }
-.dot::before {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #04a078;
-}
 .avatar {
   border-radius: 50%;
   width: 36px;
@@ -289,28 +291,11 @@ p {
   color: #275d59;
   background: #dff2ee;
 }
-.color-2 {
-  background: #ffefdc;
-  color: #85512b;
-}
-.color-3 {
-  background: #e5edff;
-  color: #33599b;
-}
-.color-0 {
-  background: #f5e7f5;
-  color: #7a4d73;
-}
 .gate {
   text-align: center;
   padding: 64px 24px;
   max-width: 660px;
   margin: 32px auto;
-}
-.gull {
-  width: 78px;
-  border-radius: 50%;
-  margin-bottom: 16px;
 }
 .gate p {
   margin: 10px auto 22px;
@@ -356,17 +341,21 @@ header {
 nav {
   align-self: stretch;
   display: flex;
-  gap: 32px;
+  gap: 38px;
+}
+nav .icon {
+  display: none;
 }
 nav a {
   display: flex;
-  gap: 8px;
   align-items: center;
+  justify-content: center;
+  min-width: 44px;
   font-size: 16px;
   color: #586269;
   position: relative;
-  padding: 0 3px;
-  font-weight: 570;
+  padding: 0 5px;
+  font-weight: 610;
   transition: color 0.18s;
 }
 nav a[aria-current] {
@@ -428,17 +417,9 @@ nav small {
 .byline .icon-btn {
   margin-right: -6px;
 }
-.story {
-  width: 48px;
-  height: 48px;
+.group-photo {
   border-radius: 50%;
-  padding: 2px;
-  background: linear-gradient(42deg, #ffbd2e 7%, #ef5141 36%, #d1347b 65%, #8657de 90%);
-}
-.story img {
-  width: 100%;
-  border-radius: 50%;
-  border: 2px solid white;
+  flex: none;
 }
 .cover {
   display: block;
@@ -470,7 +451,6 @@ nav small {
 .dues h2 {
   color: #144c42;
   font-size: 19px;
-  gap: 8px;
 }
 .dues-count {
   font-size: 20px;
@@ -492,7 +472,6 @@ nav small {
   color: #385e53;
   font-size: 15px;
   font-weight: 520;
-  gap: 7px;
 }
 .preview {
   padding-block: 20px 12px;
@@ -504,6 +483,7 @@ nav small {
   margin-bottom: 10px;
 }
 .topic-link {
+  min-height: 54px;
   padding: 12px 0;
   font-weight: 600;
 }
@@ -513,24 +493,14 @@ nav small {
 .topic-link > svg:last-child {
   color: #7b898f;
 }
-.topic-icon {
-  display: inline-grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: #e7f4ef;
-  color: var(--green);
-  flex: none;
-}
 .topic-description {
   white-space: pre-wrap;
 }
 .link.danger {
   color: var(--red);
 }
-.topic .row:first-child,
-.topic-link .row {
+.topic > button > span:first-child,
+.topic-link > span:first-child {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -544,18 +514,6 @@ nav small {
   font-size: 13px;
   gap: 4px;
 }
-.travel {
-  color: #386dac;
-  background: #e6f2ff;
-}
-.wedding {
-  color: #c64469;
-  background: #ffebef;
-}
-.baby {
-  color: #a36018;
-  background: #fff2da;
-}
 .tabs {
   display: flex;
   gap: 10px;
@@ -564,7 +522,6 @@ nav small {
 .tabs a {
   display: flex;
   align-items: center;
-  gap: 6px;
   padding: 10px 15px;
   border-radius: 10px;
   font-weight: 640;
@@ -604,18 +561,19 @@ dl {
 }
 .topic > .between {
   width: 100%;
+  min-height: 56px;
   padding: 16px 0;
   font-weight: 660;
   text-align: left;
 }
 .topic:last-child > .between[aria-expanded='false'] {
-  padding-bottom: 0;
+  margin-bottom: -12px;
 }
 .topic button[aria-expanded='true'] > .row:last-child svg {
   transform: rotate(180deg);
 }
 .topic-content {
-  padding: 0 16px 20px 46px;
+  padding: 0 0 20px;
   align-items: flex-start;
 }
 .topic-content form,
@@ -668,7 +626,8 @@ dialog::backdrop {
   box-shadow: 0 8px 18px #0b191a1a;
 }
 .toast button {
-  padding: 3px;
+  padding: 12px;
+  margin: -9px;
 }
 .glance {
   padding: 22px 24px 0;
@@ -685,13 +644,6 @@ dialog::backdrop {
   display: flex;
   align-items: center;
   margin-right: -9px;
-}
-.arrows .icon-btn {
-  width: 35px;
-  height: 36px;
-}
-.arrows svg {
-  width: 20px;
 }
 .calendar {
   display: grid;
@@ -1026,9 +978,8 @@ dialog::backdrop {
     height: 66px;
     padding: 0;
   }
-  nav a svg {
-    width: 23px;
-    height: 23px;
+  nav .icon {
+    display: block;
   }
   nav a[aria-current]::after {
     display: none;
@@ -1091,9 +1042,9 @@ dialog::backdrop {
   .byline .row {
     gap: 10px;
   }
-  .story {
-    width: 42px;
-    height: 42px;
+  .group-photo {
+    width: 40px;
+    height: 40px;
   }
   .post-body {
     padding: 19px 18px 20px;

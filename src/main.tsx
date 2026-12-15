@@ -1,16 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
-import {
-  BookOpen,
-  CalendarDays,
-  ChevronRight,
-  House,
-  Images,
-  LogOut,
-  Send,
-  UsersRound,
-  X,
-} from 'lucide-react'
+import { Icon } from './icons'
 import {
   login,
   logout,
@@ -38,12 +28,12 @@ import './styles.css'
 
 const Gallery = lazy(() => import('./Gallery'))
 const sections = [
-  { path: 'home', title: '홈', icon: House },
-  { path: 'schedule', title: '일정 조율', icon: CalendarDays },
-  { path: 'rules', title: '계칙과 안건', icon: BookOpen },
-  { path: 'gallery', title: '사진첩', icon: Images },
-  { path: 'members', title: '멤버', icon: UsersRound },
-]
+  { path: 'home', title: '홈' },
+  { path: 'schedule', title: '일정 조율' },
+  { path: 'rules', title: '계칙과 안건' },
+  { path: 'gallery', title: '사진첩' },
+  { path: 'members', title: '멤버' },
+] as const
 
 function Navigation({ page }: { page: string }) {
   const { me, requests } = useGroup()
@@ -53,13 +43,13 @@ function Navigation({ page }: { page: string }) {
         <a className="wordmark" href="#home" aria-label="Here UR 홈">
           Here UR
           <svg viewBox="0 0 64 14" fill="none" aria-hidden="true">
-            <path d="M3 10Q30 -1 61 6Q31 6 4 13Z" fill="currentColor" />
+            <path d="M1 10C23-7 36 14 63 2 40 21 23 1 4 14Z" fill="currentColor" />
           </svg>
         </a>
         <nav aria-label="주 메뉴">
-          {sections.map(({ path, title, icon: Icon }) => (
+          {sections.map(({ path, title }) => (
             <a key={path} href={'#' + path} aria-current={page === path ? 'page' : undefined}>
-              <Icon size={21} strokeWidth={page === path ? 2.4 : 1.9} />
+              <Icon name={path} size={26} active={page === path} />
               {title}
               {path === 'members' && requests.length > 0 && <small>{requests.length}</small>}
             </a>
@@ -89,9 +79,7 @@ function Home() {
         <article className="panel post">
           <div className="between byline">
             <a className="row" href="#members">
-              <div className="story">
-                <img src="/gull-192.png" alt="" />
-              </div>
+              <img className="group-photo" src="/gull-192.png" alt="" width="44" height="44" />
               <div>
                 <b>부산교대 유아과 13학번</b>
                 <span>남자 동기 모임 · 정원 8명</span>
@@ -103,7 +91,7 @@ function Home() {
               aria-label="모임 링크 공유"
               onClick={() => share(notify)}
             >
-              <Send size={23} />
+              <Icon name="share" size={23} />
             </button>
           </div>
           <img
@@ -119,7 +107,7 @@ function Home() {
               <h1>
                 {month.slice(0, 4)} {season} 모임
               </h1>
-              <span className="tag dot">
+              <span className="tag">
                 {data?.confirmed ? '일정 확정' : me && data ? '조율 중' : '일정 조율'}
               </span>
             </div>
@@ -142,7 +130,7 @@ function Home() {
               : me && data
                 ? data.responses.length + ' / 8명 응답'
                 : '일정 현황 보기'}
-            <ChevronRight size={18} />
+            <Icon name="right" size={18} />
           </a>
         </aside>
         <Dues />
@@ -275,7 +263,6 @@ function App() {
                 다시 시도
               </button>
               <button className="link" onClick={() => logout()}>
-                <LogOut size={16} />
                 로그아웃
               </button>
             </div>
@@ -302,7 +289,7 @@ function App() {
         <div role="status" className="toast">
           {message}
           <button aria-label="알림 닫기" onClick={() => setMessage('')}>
-            <X size={18} />
+            <Icon name="close" size={18} />
           </button>
         </div>
       )}

@@ -49,14 +49,9 @@
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  min-height: 310px;
-  padding: 50px 16px;
+  padding: 48px 16px;
   text-align: center;
   gap: 9px;
-}
-.gallery-empty > svg {
-  margin-bottom: 10px;
-  color: var(--green);
 }
 .gallery-empty p {
   font-size: 0.95rem;
@@ -94,6 +89,11 @@
 .gallery-albums button[aria-pressed='true'] > span {
   color: var(--green);
   outline: 2px solid var(--green);
+}
+.gallery-albums time {
+  font-size: 0.94rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .gallery-albums strong {
   display: block;
@@ -239,12 +239,12 @@ body:has(.gallery-dialog[open]) {
   background: rgb(0 0 0 / 0.58);
   color: white;
   padding: 0;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
 }
 .gallery-preview button {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   top: 4px;
   right: 4px;
 }
@@ -276,7 +276,7 @@ body:has(.gallery-dialog[open]) {
   object-fit: contain;
 }
 .gallery-stage > button {
-  top: calc(50% - 20px);
+  top: calc(50% - 22px);
 }
 .gallery-prev {
   left: 10px;
@@ -301,6 +301,10 @@ body:has(.gallery-dialog[open]) {
 }
 .gallery-like[aria-pressed='true'] svg {
   color: var(--red);
+}
+.gallery-detail .link.danger {
+  min-width: 44px;
+  min-height: 44px;
 }
 .gallery-confirm {
   margin-top: 12px;

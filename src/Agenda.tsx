@@ -1,66 +1,42 @@
 import { useState } from 'react'
-import {
-  BookOpen,
-  Plus,
-  MessageSquareText,
-  Trash2,
-  type LucideIcon,
-  CalendarClock,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  Coins,
-  HeartHandshake,
-  Luggage,
-  PencilLine,
-  Users,
-  Wallet,
-  Baby,
-  HandCoins,
-} from 'lucide-react'
+import { Icon } from './icons'
 import { saveDecision, addTopic, deleteTopic, updateTopic, type MeetingTopic } from './data'
 import { Modal, go, useAction, useGroup } from './ui'
 
-type TopicItem = { id: string; title: string; description: string; icon: LucideIcon; proposal?: MeetingTopic }
+type TopicItem = { id: string; title: string; description: string; proposal?: MeetingTopic }
 const builtIn: TopicItem[] = [
   {
     id: 'travel',
-    icon: Luggage,
     title: '모임비와 여행비',
     description:
       '공동 식비·대관료·숙박비·교통비·체험비 중 계비로 낼 항목 선정. 여행 1회 예산과 1인당 한도, 불참자와 동반 가족의 비용 분담 기준 결정.',
   },
   {
     id: 'wedding',
-    icon: HeartHandshake,
     title: '결혼 축하금',
     description:
       '본인 결혼 시 축하금 지원 여부와 금액 결정. 개인 축의금과의 중복 여부, 계모임 시작 전 결혼한 멤버에 대한 소급 적용 검토.',
   },
   {
     id: 'baby',
-    icon: Baby,
     title: '자녀 출산 축하금',
     description:
       '현금 또는 선물 지원 여부 결정. 첫째만 지원할지, 자녀마다 지원할지 논의. 기존 자녀에 대한 소급 적용과 자녀별 지원 한도 검토.',
   },
   {
     id: 'manager',
-    icon: Wallet,
     title: '총무와 계좌 관리',
     description:
       '총무 선출과 임기, 계비 입금 계좌 및 입금자명 결정. 잔액·영수증 공유 주기와 총무 교체 시 인계 방법 합의.',
   },
   {
     id: 'votes',
-    icon: Users,
     title: '일정 확정과 의결 기준',
     description:
       '방학별 응답 기한, 최소 참석 인원, 참석 인원 동률 시 날짜 선정 기준 결정. 계칙 변경과 큰 지출에 필요한 동의 인원 합의.',
   },
   {
     id: 'changes',
-    icon: HandCoins,
     title: '미납과 탈퇴, 잔액 정산',
     description:
       '납부 유예 기간과 장기 미납 시 조치 결정. 탈퇴 또는 계모임 종료 시 남은 계비의 정산 기준 합의.',
@@ -77,7 +53,6 @@ function useTopics(): TopicItem[] {
       title: proposal.title,
       description: proposal.description,
       proposal,
-      icon: MessageSquareText,
     }))
     .concat(builtIn)
 }
@@ -143,7 +118,6 @@ function NewTopic() {
         disabled={!ready || busy}
         onClick={() => (me ? setShow(true) : enter())}
       >
-        <Plus size={17} />
         안건 등록
       </button>
       {show && me && <TopicForm close={() => setShow(false)} />}
@@ -161,18 +135,13 @@ export function AgendaPreview() {
           {me && <NewTopic />}
         </div>
         <a href="#rules/agenda" className="link">
-          전체 보기 <ChevronRight size={16} />
+          전체 보기
         </a>
       </div>
-      {topics.slice(0, 3).map(({ id, title, icon: Icon }) => (
+      {topics.slice(0, 3).map(({ id, title }) => (
         <a className="topic-link between" key={id} href={'#rules/' + id}>
-          <span className="row">
-            <span className={'topic-icon ' + id}>
-              <Icon size={20} />
-            </span>
-            {title}
-          </span>
-          {decisions[id] ? <Check className="accent" size={20} /> : <ChevronRight size={18} />}
+          <span>{title}</span>
+          {decisions[id] ? <span className="tag">결정</span> : <Icon name="right" size={17} />}
         </a>
       ))}
     </section>
@@ -182,23 +151,17 @@ export function Dues({ more = false }: { more?: boolean }) {
   return (
     <section className="panel pad dues">
       <div className="between">
-        <h2 className="row">
-          <Wallet size={21} />
-          계비 안내
-        </h2>
+        <h2>계비 안내</h2>
         {!more && (
           <a className="link" href="#rules">
-            계칙 보기 <ChevronRight size={16} />
+            계칙 보기
           </a>
         )}
       </div>
       <div className="dues-count">
         월 <strong>20,000</strong>원 <span> / 1인</span>
       </div>
-      <p className="row">
-        <CalendarClock size={17} />
-        2027년 3월부터 매월 20일 입금
-      </p>
+      <p>2027년 3월부터 매월 20일 입금</p>
       {more && (
         <div className="rule-more">
           <p>
@@ -215,7 +178,7 @@ export function Dues({ more = false }: { more?: boolean }) {
 
 function Topic({ topic, open }: { topic: TopicItem; open: boolean }) {
   const { me, members, decisions, notify } = useGroup()
-  const { id, title, description, icon: Icon, proposal } = topic
+  const { id, title, description, proposal } = topic
   const [editing, setEditing] = useState(false)
   const author = proposal && members.find((m) => m.uid === proposal.uid)
   const saved = decisions[id] || ''
@@ -229,15 +192,10 @@ function Topic({ topic, open }: { topic: TopicItem; open: boolean }) {
         className="between"
         onClick={() => go(open ? 'rules/agenda' : 'rules/' + id)}
       >
-        <span className="row">
-          <span className={'topic-icon ' + id}>
-            <Icon size={20} />
-          </span>
-          {title}
-        </span>
+        <span>{title}</span>
         <span className="row">
           {saved && <span className="tag">결정</span>}
-          <ChevronDown size={18} />
+          <Icon name="down" size={18} />
         </span>
       </button>
       {open && (
@@ -248,7 +206,6 @@ function Topic({ topic, open }: { topic: TopicItem; open: boolean }) {
             <>
               <div className="row">
                 <button className="link" onClick={() => setEditing(true)}>
-                  <PencilLine size={16} />
                   안건 수정
                 </button>
                 <button
@@ -263,7 +220,6 @@ function Topic({ topic, open }: { topic: TopicItem; open: boolean }) {
                       })
                   }}
                 >
-                  <Trash2 size={16} />
                   안건 삭제
                 </button>
               </div>
@@ -280,7 +236,6 @@ function Topic({ topic, open }: { topic: TopicItem; open: boolean }) {
           {me?.isOwner &&
             (draft === null ? (
               <button className="link" onClick={() => setDraft(saved)}>
-                <PencilLine size={16} />
                 {saved ? '기록 수정' : '결정 내용 기록'}
               </button>
             ) : (
@@ -331,11 +286,9 @@ export default function Agenda({ topic }: { topic?: string }) {
       <h1 className="page-title">계칙과 안건</h1>
       <div className="tabs">
         <a href="#rules" aria-current={!agenda ? 'page' : undefined}>
-          <BookOpen size={18} />
           우리 계칙
         </a>
         <a href="#rules/agenda" aria-current={agenda ? 'page' : undefined}>
-          <Coins size={18} />
           1월 모임 안건
         </a>
       </div>
@@ -385,7 +338,7 @@ export default function Agenda({ topic }: { topic?: string }) {
               <dd>결혼·출산 축하금은 지원 여부와 한도 결정 후 집행. 계칙에 없는 지출은 사전 동의 필요.</dd>
             </dl>
             <a className="link" href="#rules/agenda">
-              1월에 논의할 안건 보기 <ChevronRight size={17} />
+              1월에 논의할 안건 보기
             </a>
           </section>
         </div>
