@@ -7,7 +7,7 @@
   "background_color": "#f5f8fc",
   "start_url": "/",
   "icons": [
-    { "src": "/gull-blue-512.png", "type": "image/png", "sizes": "512x512" },
-    { "src": "/gull-blue-192.png", "type": "image/png", "sizes": "192x192" }
+    { "src": "/gull-leaf-512.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "/gull-leaf-192.png", "type": "image/png", "sizes": "192x192" }
   ]
 }

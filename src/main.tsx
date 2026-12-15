@@ -41,10 +41,13 @@ function Navigation({ page }: { page: string }) {
     <header>
       <div className="shell top">
         <a className="wordmark" href="#home" aria-label="Here UR 홈">
-          Here UR
-          <svg viewBox="0 0 64 14" fill="none" aria-hidden="true">
-            <path d="M1 10C23-7 36 14 63 2 40 21 23 1 4 14Z" fill="currentColor" />
-          </svg>
+          <img src="/gull-leaf-192.png" alt="" width="46" height="46" />
+          <span>
+            Here UR
+            <svg viewBox="0 0 64 14" fill="none" aria-hidden="true">
+              <path d="M1 10C23-7 36 14 63 2 40 21 23 1 4 14Z" fill="currentColor" />
+            </svg>
+          </span>
         </a>
         <nav aria-label="주 메뉴">
           {sections.map(({ path, title }) => (
@@ -58,7 +61,7 @@ function Navigation({ page }: { page: string }) {
         {me ? (
           <a href="#members" className="user row" aria-label="내 계정">
             <Avatar member={me} />
-            {me.name}
+            <span className="user-name">{me.name}</span>
           </a>
         ) : (
           <GoogleButton />
@@ -78,12 +81,9 @@ function Home() {
       <div className="home-left">
         <article className="panel post">
           <div className="between byline">
-            <a className="row" href="#members">
-              <img className="group-photo" src="/gull-blue-192.png" alt="" width="44" height="44" />
-              <div>
-                <b>부산교대 유아과 13학번</b>
-                <span>남자 동기 모임 · 정원 8명</span>
-              </div>
+            <a href="#members">
+              <b>부산교대 유아과 13학번</b>
+              <span>남자 동기 모임 · 정원 8명</span>
             </a>
             <button
               className="icon-btn"
