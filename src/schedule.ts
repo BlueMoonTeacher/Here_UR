@@ -19,6 +19,41 @@ export function monthDates(month: string) {
   return Array.from({ length: new Date(Date.UTC(y, m, 0)).getUTCDate() }, (_, i) => month + '-' + two(i + 1))
 }
 
+export type Period = { dates: string[]; reason: string }
+
+export function periodDays(start: string, end: string) {
+  const [from, through] = [start, end].sort()
+  const dates = monthDates(from.slice(0, 7))
+  if (!dates.includes(from) || !dates.includes(through))
+    throw new Error('같은 달의 시작일과 종료일 선택 필요')
+  return dates.filter((d) => d >= from && d <= through)
+}
+
+// Preserve the existing per-day format in Firestore. Group only adjacent
+// dates with identical reasons, never separately entered days while typing.
+export function periodsFor(blocked: Response['blocked'], group = true) {
+  const rows: Period[] = []
+  for (const date of Object.keys(blocked).sort()) {
+    const last = rows.at(-1)
+    const previous = last?.dates.at(-1)
+    if (
+      group &&
+      last &&
+      previous &&
+      previous.slice(0, 7) === date.slice(0, 7) &&
+      Number(previous.slice(-2)) + 1 === Number(date.slice(-2)) &&
+      last.reason === blocked[date]
+    ) {
+      last.dates.push(date)
+    } else rows.push({ dates: [date], reason: blocked[date] })
+  }
+  return rows
+}
+
+export function dayReasons(rows: Period[]): Response['blocked'] {
+  return Object.fromEntries(rows.flatMap((row) => row.dates.map((d) => [d, row.reason])))
+}
+
 // Only submitted responses count. An explicit empty map is a positive response.
 export function rankDates(month: string, responses: Response[], from = today()) {
   const dates = monthDates(month).map((date) => ({

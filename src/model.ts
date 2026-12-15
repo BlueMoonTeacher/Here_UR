@@ -27,6 +27,14 @@ export interface MonthData {
   confirmed: string | null
 }
 
+export interface MeetingTopic {
+  id: string
+  uid: string
+  title: string
+  description: string
+  createdAt: number
+}
+
 export function validName(name: string) {
   return /^[가-힣]{2,10}$/.test(name.trim().normalize('NFC'))
 }
@@ -39,7 +47,7 @@ export function checkDate(month: string, date: string) {
     Number.isNaN(parsed.getTime()) ||
     parsed.toISOString().slice(0, 10) !== date
   ) {
-    throw new Error('해당 월의 날짜를 선택해 주세요.')
+    throw new Error('해당 월의 날짜 선택 필요')
   }
 }
 
@@ -50,7 +58,7 @@ export function packDays(month: string, blocked: Response['blocked']) {
     checkDate(month, date)
     const text = reason.trim()
     if (!text || text.length > 100) {
-      throw new Error('날짜마다 사유를 1~100자로 입력해 주세요.')
+      throw new Error('날짜별 불참 사유 1~100자 입력 필요')
     }
     days[date.slice(-2)] = text
   }

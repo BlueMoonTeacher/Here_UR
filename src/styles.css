@@ -523,6 +523,27 @@ nav small {
   color: var(--green);
   flex: none;
 }
+.topic-description {
+  white-space: pre-wrap;
+}
+.link.danger {
+  color: var(--red);
+}
+.topic .row:first-child,
+.topic-link .row {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.topic > .between > .row:last-child,
+.preview .link {
+  flex-shrink: 0;
+}
+.preview .compact {
+  padding: 6px 10px;
+  min-height: 34px;
+  font-size: 13px;
+  gap: 4px;
+}
 .travel {
   color: #386dac;
   background: #e6f2ff;
@@ -842,6 +863,48 @@ dialog::backdrop {
 .edit .month-head {
   min-height: 36px;
 }
+.edit-switch {
+  display: flex;
+  background: var(--subtle);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+}
+.edit-switch button {
+  flex: 1;
+  height: 40px;
+  font-weight: 660;
+  font-size: 15px;
+  color: #505f64;
+  border-radius: 9px;
+}
+.edit-switch button[aria-pressed='true'] {
+  background: white;
+  color: var(--green);
+  box-shadow: 0 2px 5px #183b3112;
+}
+.edit-hint {
+  min-height: 36px;
+  margin: 8px 0 12px;
+  color: #506168;
+  font-size: 14px;
+}
+.edit-hint .link {
+  flex-shrink: 0;
+}
+.edit .day.selected {
+  background: var(--green);
+  color: white;
+}
+.period .icon-btn {
+  margin-right: -8px;
+}
+.period label {
+  font-variant-numeric: tabular-nums;
+}
+.period input {
+  scroll-margin: 118px 0 calc(130px + env(safe-area-inset-bottom));
+}
 .edit input + .link {
   margin-top: 5px;
 }
@@ -1114,6 +1177,21 @@ dialog::backdrop {
   }
 }
 @media (max-width: 365px) {
+  .preview > .between:first-child {
+    flex-wrap: wrap;
+  }
+  .preview .row {
+    gap: 6px;
+  }
+  .preview .compact {
+    padding: 5px 7px;
+  }
+  .preview h2 {
+    font-size: 16px;
+  }
+  .preview .link {
+    font-size: 13px;
+  }
   nav a {
     font-size: 11px;
   }

@@ -1,11 +1,15 @@
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth'
 import {
+  addDoc,
   collection,
   deleteDoc,
   doc,
   getDocFromServer,
   onSnapshot,
+  orderBy,
+  query,
   runTransaction,
+  serverTimestamp,
   setDoc,
   updateDoc,
   writeBatch,
@@ -18,12 +22,13 @@ import {
   validName,
   type Access,
   type JoinRequest,
+  type MeetingTopic,
   type Member,
   type MonthData,
   type Response,
 } from './model'
 
-export type { Access, JoinRequest, Member, MonthData, Response }
+export type { Access, JoinRequest, MeetingTopic, Member, MonthData, Response }
 export { validName }
 
 type OnError = (error: Error) => void
@@ -45,7 +50,7 @@ export function watchAuth(cb: (user: User | null) => void) {
 function currentUser() {
   const user = auth.currentUser
   if (!user?.email || !user.emailVerified) {
-    throw new Error('인증된 Google 계정으로 다시 로그인해 주세요.')
+    throw new Error('인증된 Google 계정으로 재로그인 필요')
   }
   return user
 }
@@ -93,7 +98,7 @@ export function watchAccess(uid: string, cb: (access: Access) => void, error: On
 }
 
 function checkedName(name: string) {
-  if (!validName(name)) throw new Error('성까지 포함한 한글 이름을 2~10자로 입력해 주세요.')
+  if (!validName(name)) throw new Error('성을 포함한 한글 실명 2~10자 입력 필요')
   return name.trim().normalize('NFC')
 }
 
@@ -110,7 +115,7 @@ export async function submitName(input: string) {
     if ((err as { code?: string }).code !== 'permission-denied') throw err
     return setDoc(doc(db, 'requests', uid), { name, email })
   }
-  if (slot.exists()) throw new Error('이미 등록된 모임장 계정이 있어요.')
+  if (slot.exists()) throw new Error('이미 등록된 모임장 계정')
   const batch = writeBatch(db)
   batch.set(firstSlot, { uid })
   batch.set(doc(db, 'members', uid), { name, slot: 1 })
@@ -147,10 +152,10 @@ export async function approve(request: JoinRequest) {
   await runTransaction(db, async (tx) => {
     const [latest, ...taken] = await Promise.all([pending, ...slots].map((ref) => tx.get(ref)))
     if (latest?.get('name') !== request.name || latest.get('email') !== request.email) {
-      throw new Error('신청 내용이 바뀌었어요. 다시 확인해 주세요.')
+      throw new Error('가입 신청 내용 변경으로 재확인 필요')
     }
     const free = taken.find((s) => !s.exists())
-    if (!free) throw new Error('회원 8명이 모두 등록됐어요.')
+    if (!free) throw new Error('모임 정원 8명 마감')
     tx.set(free.ref, { uid: request.uid })
     tx.set(doc(db, 'members', request.uid), { name: request.name, slot: Number(free.id) })
     tx.delete(pending)
@@ -207,6 +212,46 @@ export async function confirmDate(month: string, date: string | null) {
   await setDoc(doc(db, 'months', month), { confirmed: date })
 }
 
+export function watchTopics(next: (topics: MeetingTopic[]) => void, error: OnError) {
+  return onSnapshot(
+    query(collection(db, 'topics'), orderBy('createdAt', 'asc')),
+    (snapshot) => {
+      next(
+        snapshot.docs.map((item) => {
+          const { uid, title, description, createdAt } = item.data({ serverTimestamps: 'estimate' })
+          return { id: item.id, uid, title, description, createdAt: createdAt.toMillis() }
+        }),
+      )
+    },
+    error,
+  )
+}
+
+function topicFields(title: string, description: string) {
+  title = title.trim()
+  description = description.trim()
+  if (!title || title.length > 60) throw new Error('안건 제목 1~60자 입력 필요')
+  if (description.length > 300) throw new Error('안건 설명은 최대 300자')
+  return { title, description }
+}
+
+export async function addTopic(title: string, description = ''): Promise<string> {
+  const ref = await addDoc(collection(db, 'topics'), {
+    uid: currentUser().uid,
+    ...topicFields(title, description),
+    createdAt: serverTimestamp(),
+  })
+  return ref.id
+}
+
+export async function updateTopic(id: string, title: string, description = '') {
+  await updateDoc(doc(db, 'topics', id), topicFields(title, description))
+}
+
+export async function deleteTopic(id: string) {
+  await deleteDoc(doc(db, 'topics', id))
+}
+
 export function watchDecisions(cb: (decisions: Record<string, string>) => void, error: OnError) {
   return onSnapshot(
     collection(db, 'decisions'),
@@ -219,7 +264,7 @@ export function watchDecisions(cb: (decisions: Record<string, string>) => void, 
 
 export async function saveDecision(id: string, text: string) {
   const ref = doc(db, 'decisions', id)
-  if (text.trim().length > 500) throw new Error('의결 내용은 500자까지 입력할 수 있어요.')
+  if (text.trim().length > 500) throw new Error('의결 내용은 최대 500자')
   if (text.trim()) await setDoc(ref, { text: text.trim() })
   else await deleteDoc(ref)
 }

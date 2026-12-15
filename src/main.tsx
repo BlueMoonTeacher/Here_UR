@@ -20,6 +20,8 @@ import {
   watchMembers,
   watchMonth,
   watchRequests,
+  watchTopics,
+  type MeetingTopic,
   type Access,
   type JoinRequest,
   type Member,
@@ -106,11 +108,11 @@ function Home() {
           </div>
           <img
             className="cover"
-            src="/busan.webp"
+            src="/busan-friends.webp"
             fetchPriority="high"
-            width="1672"
+            width="1670"
             height="941"
-            alt="광안대교가 보이는 바닷가에서 어깨동무한 여덟 친구 일러스트"
+            alt="광안대교 앞에서 어깨동무한 유아과 13학번 동기 여덟 명의 단체 일러스트"
           />
           <div className="post-body">
             <div className="row wrap">
@@ -123,8 +125,8 @@ function Home() {
             </div>
             <p>
               {data?.confirmed
-                ? dateText(data.confirmed) + '에 만나요!'
-                : mon + '월에 안 되는 날을 알려줘. 가장 많이 모일 수 있는 날로 잡자!'}
+                ? dateText(data.confirmed) + ' 모임 확정'
+                : mon + '월 불참 일정 입력 · 최다 참석 가능일 추천'}
             </p>
             <EditButton />
           </div>
@@ -162,6 +164,7 @@ function App() {
   const [month, changeMonth] = useState(startMonth)
   const [data, setData] = useState<MonthData | null>(null)
   const [decisions, setDecisions] = useState<Record<string, string>>({})
+  const [topics, setTopics] = useState<MeetingTopic[]>([])
   const [message, setMessage] = useState('')
   const [failure, setFailure] = useState('')
   const me = access?.member ?? null
@@ -200,6 +203,7 @@ function App() {
         setFailure('')
         setMembers([])
         setDecisions({})
+        setTopics([])
         setRequests([])
         setData(null)
         setUid(user?.uid ?? null)
@@ -216,10 +220,12 @@ function App() {
     if (!active) return
     const stopMembers = watchMembers(setMembers, report)
     const stopDecisions = watchDecisions(setDecisions, report)
+    const stopTopics = watchTopics(setTopics, report)
     const stopRequests = admin ? watchRequests(setRequests, report) : undefined
     return () => {
       stopMembers()
       stopDecisions()
+      stopTopics()
       stopRequests?.()
     }
   }, [active, admin, report])
@@ -249,6 +255,7 @@ function App() {
         requests,
         data,
         decisions,
+        topics,
         month,
         setMonth,
         notify: setMessage,
@@ -283,14 +290,11 @@ function App() {
         ) : page === 'members' ? (
           <Members />
         ) : me ? (
-          <Suspense fallback={<p>사진첩을 여는 중이에요.</p>}>
+          <Suspense fallback={<p>사진첩 불러오는 중</p>}>
             <Gallery me={me} members={members} notify={setMessage} />
           </Suspense>
         ) : (
-          <Gate
-            title="우리끼리 보는 사진첩"
-            desc="로그인하고 가입 승인을 받으면 모임별로 사진을 모아볼 수 있어요."
-          />
+          <Gate title="모임 사진첩" desc="가입 승인을 받은 멤버만 사진 열람 및 업로드 가능" />
         )}
       </main>
       {uid && access && !me && join && <Join request={access.request} close={() => setJoin(false)} />}

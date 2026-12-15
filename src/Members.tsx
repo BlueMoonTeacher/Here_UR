@@ -42,7 +42,7 @@ function NameForm({
           value={name}
           required
           maxLength={10}
-          placeholder="성까지 입력해 주세요"
+          placeholder="성을 포함한 실명"
           aria-describedby={hint}
           disabled={waiting}
           onChange={(event) => {
@@ -52,8 +52,8 @@ function NameForm({
         />
       </label>
       <p id={hint} className={name && !valid ? 'small error' : 'small muted'}>
-        {editing ? '모든 멤버에게 보이는 이름이에요. ' : ''}
-        성과 이름을 띄어쓰기 없이 한글 2~10자로 입력해 주세요.
+        {editing ? '모든 멤버에게 공개 · ' : ''}
+        띄어쓰기 없이 한글 2~10자
       </p>
       <label className="check">
         <input
@@ -63,11 +63,11 @@ function NameForm({
           disabled={!valid || waiting}
           onChange={(event) => setConfirmed(event.target.checked)}
         />
-        본인의 정확한 실명임을 확인했어요.
+        본인 실명으로 입력했음을 확인
       </label>
       {error}
       <button className="primary full" disabled={!ready}>
-        {waiting ? '저장 중…' : editing ? '이름 저장' : initial ? '수정해서 다시 신청' : '실명 등록하기'}
+        {waiting ? '저장 중…' : editing ? '이름 저장' : initial ? '수정 후 재신청' : '실명 등록하기'}
       </button>
       {cancel && (
         <button type="button" className="link" disabled={waiting} onClick={cancel}>
@@ -93,14 +93,14 @@ export function Join({ request, close }: { request: JoinRequest | null; close: (
               <Clock3 className="accent" size={20} />
               <strong>{request.name}님</strong>
             </div>
-            <p>모임장이 가입 신청을 확인하고 있어요. 승인되면 바로 일정과 사진첩을 볼 수 있어요.</p>
+            <p>모임장 승인 후 일정과 사진첩 이용 가능</p>
             <button className="secondary full" disabled={waiting} onClick={() => setCorrecting(true)}>
               <Pencil size={16} /> 신청 이름 수정
             </button>
           </>
         ) : (
           <>
-            <p>모임장이 이름과 Google 이메일을 확인한 뒤 가입을 승인해요. 다른 멤버에게는 이름만 보여요.</p>
+            <p>모임장이 이름과 Google 이메일 확인 후 가입 승인. 다른 멤버에게는 이름만 공개</p>
             <NameForm
               initial={request?.name ?? ''}
               editing={false}
@@ -140,7 +140,7 @@ function Review({ request, close, full }: { request: JoinRequest; close: () => v
       if (accept) await approve(request)
       else await deny(request.uid)
       close()
-      notify(accept ? request.name + '님이 멤버가 됐어요.' : '가입 신청을 거절했어요.')
+      notify(accept ? request.name + '님 가입 승인 완료' : '가입 신청 거절 완료')
     })
   }
   return (
@@ -154,8 +154,8 @@ function Review({ request, close, full }: { request: JoinRequest; close: () => v
         </div>
         <p>
           {full
-            ? '정원 8명이 모두 찼어요.'
-            : '동기 본인의 계정인지 확인해 주세요. 승인하면 모임 일정과 불참 사유, 사진을 모두 볼 수 있어요.'}
+            ? '정원 8명 마감'
+            : '동기 본인의 계정인지 확인 필요. 승인 후 모임 일정과 불참 사유, 사진 열람 가능'}
         </p>
         {error}
         <button className="primary full" disabled={waiting || full} onClick={() => decide(true)}>
@@ -174,13 +174,7 @@ export default function Members() {
   const { waiting, run, error } = useAction()
   const [editing, setEditing] = useState(false)
   const [reviewing, setReviewing] = useState('')
-  if (!me)
-    return (
-      <Gate
-        title="멤버"
-        desc="Google 계정으로 로그인하고 가입 승인을 받으면 함께하는 동기들을 볼 수 있어요."
-      />
-    )
+  if (!me) return <Gate title="멤버" desc="Google 로그인과 가입 승인 후 멤버 명단 확인 가능" />
 
   const selected = requests.find((request) => request.uid === reviewing)
   const full = members.length >= 8
@@ -242,9 +236,7 @@ export default function Members() {
             )}
           </div>
         ))}
-        {!full && (
-          <p className="listing muted small">초대 링크로 가입을 신청하면 모임장이 확인 후 승인해요.</p>
-        )}
+        {!full && <p className="listing muted small">초대 링크로 가입 신청 후 모임장 승인 필요</p>}
       </section>
       <button className="link" disabled={waiting} onClick={() => run(logout)}>
         <LogOut size={17} /> 로그아웃
@@ -257,7 +249,7 @@ export default function Members() {
             editing
             done={() => {
               setEditing(false)
-              notify('이름을 수정했어요.')
+              notify('이름 수정 완료')
             }}
           />
         </Modal>

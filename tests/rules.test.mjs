@@ -147,10 +147,18 @@ test('unauthenticated and pending accounts cannot query shared data', async () =
     const db = ctx.firestore()
     await assertFails(getDoc(doc(db, 'members/friend')))
     await assertFails(getDoc(doc(db, 'months/2027-01')))
-    for (const path of ['members', 'requests', 'albums', 'months/2027-01/responses', 'decisions']) {
+    for (const path of ['members', 'requests', 'albums', 'months/2027-01/responses', 'decisions', 'topics']) {
       await assertFails(getDocs(collection(db, path)))
     }
     await assertFails(setDoc(doc(db, 'months/2027-01/responses/guest'), { days: {} }))
+    await assertFails(
+      setDoc(doc(collection(db, 'topics')), {
+        uid: 'guest',
+        title: '제안',
+        description: '',
+        createdAt: serverTimestamp(),
+      }),
+    )
   }
 })
 
@@ -197,6 +205,83 @@ test('only the admin can confirm a date in the same month or record and clear a 
   await assertFails(updateDoc(doc(db, 'decisions/travel'), { text: '변경' }))
   await assertSucceeds(getDocs(collection(db, 'decisions')))
   await assertSucceeds(deleteDoc(item))
+  for (const id of ['travel', 'wedding', 'baby', 'manager', 'votes', 'changes']) {
+    await assertSucceeds(setDoc(doc(owner, 'decisions', id), { text: '논의 완료' }))
+  }
+  await assertFails(setDoc(doc(owner, 'decisions/unknown'), { text: '안건 없음' }))
+  await assertFails(setDoc(doc(collection(owner, 'decisions')), { text: '안건 없음' }))
+})
+
+test('topics use immutable authors and timestamps, bounded text and auto IDs', async () => {
+  await setUpGroup()
+  const db = member.firestore()
+  const topic = doc(collection(db, 'topics'))
+  const proposal = { uid: 'friend', title: '다음 모임 장소', description: '', createdAt: serverTimestamp() }
+  await assertFails(setDoc(doc(db, 'topics/travel'), proposal))
+  const invalid = [
+    { title: '   ' },
+    { title: '가'.repeat(61) },
+    { description: '가'.repeat(301) },
+    { description: 42 },
+    { uid: 'leader' },
+    { createdAt: new Date(0) },
+    { decision: '임의 결정' },
+  ]
+  for (const patch of invalid) await assertFails(setDoc(topic, { ...proposal, ...patch }))
+  await assertSucceeds(setDoc(topic, proposal))
+  for (const patch of invalid) await assertFails(updateDoc(topic, patch))
+  await assertSucceeds(updateDoc(topic, { title: '여름 모임', description: '부산에서 1박' }))
+  const list = await assertSucceeds(getDocs(query(collection(db, 'topics'), orderBy('createdAt', 'asc'))))
+  assert.equal(list.docs[0].data().title, '여름 모임')
+  await assertSucceeds(deleteDoc(topic))
+})
+
+test('a decision locks the proposal until the owner clears it, with no edits by other members', async () => {
+  await setUpGroup()
+  const db = member.firestore()
+  const owner = admin.firestore()
+  const topic = doc(collection(db, 'topics'))
+  await setDoc(topic, {
+    uid: 'friend',
+    title: '식사 장소',
+    description: '광안리',
+    createdAt: serverTimestamp(),
+  })
+  await assertFails(updateDoc(doc(owner, topic.path), { title: '대신 수정' }))
+  await assertFails(deleteDoc(doc(owner, topic.path)))
+  const decision = doc(owner, 'decisions', topic.id)
+  await assertFails(setDoc(doc(db, decision.path), { text: '임의 결정' }))
+  await assertSucceeds(setDoc(decision, { text: '광안리 확정' }))
+  await assertFails(updateDoc(topic, { title: '나중에 수정' }))
+  await assertFails(deleteDoc(topic))
+  await assertFails(deleteDoc(doc(db, decision.path)))
+  await assertSucceeds(updateDoc(decision, { text: '부산역으로 변경' }))
+  await assertSucceeds(deleteDoc(decision))
+  await assertSucceeds(updateDoc(topic, { description: '재논의' }))
+  await assertSucceeds(deleteDoc(topic))
+  await assertFails(setDoc(decision, { text: '이미 삭제된 안건' }))
+})
+
+test('the owner cannot orphan a decision or bypass the topic lock in a batch', async () => {
+  await setUpGroup()
+  const owner = admin.firestore()
+  const topic = doc(collection(owner, 'topics'))
+  await setDoc(topic, {
+    uid: 'leader',
+    title: '모임 시간',
+    description: '',
+    createdAt: serverTimestamp(),
+  })
+  const decision = doc(owner, 'decisions', topic.id)
+  const orphan = writeBatch(owner)
+  orphan.delete(topic)
+  orphan.set(decision, { text: '오후 6시' })
+  await assertFails(orphan.commit())
+  await assertSucceeds(setDoc(decision, { text: '오후 6시' }))
+  const bypass = writeBatch(owner)
+  bypass.delete(decision)
+  bypass.update(topic, { title: '다른 주제' })
+  await assertFails(bypass.commit())
 })
 
 async function createAlbum() {

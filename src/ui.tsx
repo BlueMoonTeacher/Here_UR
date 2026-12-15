@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { JoinRequest, Member, MonthData } from './data'
+import type { JoinRequest, Member, MonthData, MeetingTopic } from './data'
 import { X } from 'lucide-react'
 
 type Session = {
@@ -10,6 +10,7 @@ type Session = {
   month: string
   setMonth: (m: string) => void
   decisions: Record<string, string>
+  topics: MeetingTopic[]
   notify: (text: string) => void
   enter: () => void
   pending: boolean
@@ -29,18 +30,18 @@ export function errorMessage(error: unknown) {
   switch ((error as { code?: string })?.code) {
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
-      return 'Google 로그인을 취소했어요.'
+      return 'Google 로그인 취소'
     case 'auth/popup-blocked':
-      return '팝업이 차단됐어요. 기본 브라우저에서 팝업을 허용한 후 다시 시도해 주세요.'
+      return '로그인 팝업 차단 · 기본 브라우저에서 팝업 허용 후 다시 시도'
     case 'permission-denied':
-      return '접근 권한을 확인할 수 없어요. 다시 로그인해 주세요.'
+      return '접근 권한 확인을 위해 다시 로그인 필요'
     case 'auth/network-request-failed':
     case 'unavailable':
-      return '인터넷 연결을 확인하고 다시 시도해 주세요.'
+      return '인터넷 연결 확인 후 다시 시도'
     default:
       return error instanceof Error && /^[가-힣]/.test(error.message)
         ? error.message
-        : '처리하지 못했어요. 잠시 후 다시 시도해 주세요.'
+        : '처리 실패 · 잠시 후 다시 시도'
   }
 }
 export function useAction() {
@@ -146,9 +147,9 @@ export async function share(notify: (s: string) => void) {
       await navigator.share({ title: 'Here UR · 부산교대 유아과 13학번', url })
     } else {
       await navigator.clipboard.writeText(url)
-      notify('모임 링크를 복사했어요.')
+      notify('모임 링크 복사 완료')
     }
   } catch (err) {
-    if ((err as Error).name !== 'AbortError') window.prompt('모임 링크를 복사해 주세요.', url)
+    if ((err as Error).name !== 'AbortError') window.prompt('모임 링크 복사', url)
   }
 }

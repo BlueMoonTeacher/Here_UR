@@ -39,7 +39,7 @@ type ErrorHandler = (error: Error) => void
 
 function currentUid() {
   const uid = auth.currentUser?.uid
-  if (!uid) throw new Error('사진첩을 이용하려면 다시 로그인해 주세요.')
+  if (!uid) throw new Error('사진첩 이용을 위해 다시 로그인 필요')
   return uid
 }
 
@@ -90,7 +90,7 @@ export function watchPhotos(albumId: string, next: (photos: Photo[]) => void, on
 
 export async function createAlbum(title: string, date: string): Promise<string> {
   title = title.trim()
-  if (!title || title.length > 50) throw new Error('사진첩 이름을 50자 이내로 입력해 주세요.')
+  if (!title || title.length > 50) throw new Error('사진첩 이름은 1~50자로 입력')
   checkDate(date.slice(0, 7), date)
   const album = await addDoc(collection(db, 'albums'), {
     title,
@@ -110,7 +110,7 @@ async function resize(image: HTMLImageElement, size: Size) {
   canvas.width = Math.max(1, Math.round(width * scale))
   canvas.height = Math.max(1, Math.round(height * scale))
   const context = canvas.getContext('2d')
-  if (!context) throw new Error('사진을 처리하지 못했어요. 브라우저를 다시 열어 주세요.')
+  if (!context) throw new Error('사진 처리 실패 · 브라우저를 다시 열고 재시도')
   try {
     context.fillStyle = '#fff'
     context.fillRect(0, 0, canvas.width, canvas.height)
@@ -120,15 +120,15 @@ async function resize(image: HTMLImageElement, size: Size) {
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
       if (blob && blob.size <= (thumb ? 512 : 6144) * 1024) return blob
     }
-    throw new Error('사진 크기를 조금 줄인 뒤 다시 올려 주세요.')
+    throw new Error('사진 크기를 줄인 뒤 다시 올리기')
   } finally {
     canvas.width = canvas.height = 0
   }
 }
 
 async function prepareImages(file: File) {
-  if (file.size > 32 * 1024 * 1024) throw new Error('사진 한 장당 32MB까지 올릴 수 있어요.')
-  const unsupported = '이 사진을 열 수 없어요. JPG나 PNG로 바꿔서 올려 주세요.'
+  if (file.size > 32 * 1024 * 1024) throw new Error('사진 한 장당 최대 32MB')
+  const unsupported = '사진을 열 수 없음 · JPG나 PNG로 변환 후 다시 올리기'
   if (file.type && !/^image\/(jpeg|png|webp|gif|avif|heic|heif)$/i.test(file.type)) {
     throw new Error(unsupported)
   }
@@ -151,7 +151,7 @@ async function prepareImages(file: File) {
 export async function uploadPhoto(albumId: string, file: File, caption = ''): Promise<void> {
   const uid = currentUid()
   caption = caption.trim()
-  if (caption.length > 120) throw new Error('사진 설명은 120자 이내로 입력해 주세요.')
+  if (caption.length > 120) throw new Error('사진 설명은 최대 120자')
   const photo = doc(photoCollection(albumId))
   const key = { id: photo.id, albumId, uid }
   const images = await prepareImages(file)
@@ -186,7 +186,7 @@ export function toggleLike(photo: Photo): Promise<void> {
 }
 
 export async function deletePhoto(photo: Photo): Promise<void> {
-  if (currentUid() !== photo.uid) throw new Error('직접 올린 사진만 삭제할 수 있어요.')
+  if (currentUid() !== photo.uid) throw new Error('직접 올린 사진만 삭제 가능')
   // Keep the document until both files are gone so an interrupted delete can be retried.
   for (const size of ['full', 'thumb'] as const) {
     try {

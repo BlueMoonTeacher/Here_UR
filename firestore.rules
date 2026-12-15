@@ -8,6 +8,9 @@ rules_version = '2';
 // months/{YYYY-MM}/responses/{uid} {days: {DD: reason}} can exist before a
 // date is confirmed. {} means explicitly available all month. No doc = no reply.
 // months/{YYYY-MM} {confirmed: YYYY-MM-DD or null}, decisions/{topic} {text}.
+// topics/{id} {uid, title, description (may be empty), createdAt}. Members
+// can propose topics. Only the author can edit or remove an undecided topic.
+// Decisions use one of the six built-in IDs or an existing custom topic ID.
 // albums/{id} {uid, title, date, createdAt}, photos/{id} inside each album
 // {uid, caption, createdAt, likes: {uid: true}}. Only likes can change.
 service cloud.firestore {
@@ -151,10 +154,37 @@ service cloud.firestore {
       }
     }
 
+    match /topics/{topic} {
+      function validTopic(data) {
+        return topic.matches('[A-Za-z0-9]{20}')
+          && fields(['uid', 'title', 'description', 'createdAt'])
+          && validUid(data.uid) && validText(data.title, 60)
+          && data.description is string && data.description.size() <= 300
+          && data.createdAt is timestamp;
+      }
+      // Check both snapshots so a batch cannot bypass the lock by writing
+      // or erasing the decision at the same time as a topic change.
+      function undecided() {
+        let decision = /databases/$(database)/documents/decisions/$(topic);
+        return !exists(decision) && !existsAfter(decision);
+      }
+      allow read: if isMember();
+      allow create: if isMember() && uidUnchanged() && validTopic(request.resource.data)
+        && request.resource.data.createdAt == request.time && undecided();
+      allow update: if isMember() && isOwner(resource.data.uid) && uidNotModified()
+        && validTopic(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt && undecided();
+      allow delete: if isMember() && isOwner(resource.data.uid) && undecided();
+    }
+
     match /decisions/{topic} {
+      function knownTopic() {
+        let custom = /databases/$(database)/documents/topics/$(topic);
+        return topic in ['travel', 'wedding', 'baby', 'manager', 'votes', 'changes']
+          || (topic.matches('[A-Za-z0-9]{20}') && exists(custom) && existsAfter(custom));
+      }
       function validDecision(data) {
-        return topic.matches('[a-zA-Z0-9_-]{1,48}')
-          && fields(['text']) && validText(data.text, 500);
+        return fields(['text']) && validText(data.text, 500) && knownTopic();
       }
       allow read: if isMember();
       allow create, update: if isAdmin() && validDecision(request.resource.data);

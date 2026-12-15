@@ -122,7 +122,7 @@ function Picture({ photo, full = false }: { photo: Photo; full?: boolean }) {
             사진 다시 불러오기
           </button>
         ) : (
-          <ImageOff size={22} aria-label="사진을 불러오지 못했어요" />
+          <ImageOff size={22} aria-label="사진 불러오기 실패" />
         )
       ) : (
         url && <img src={url} alt={photo.caption || '모임 사진'} onError={() => setFailed(true)} />
@@ -143,7 +143,7 @@ function NewAlbum({ done, close }: { done: (id: string) => void; close: Close })
     try {
       done(await createAlbum(title, date))
     } catch (err) {
-      setError(message(err, '사진첩을 만들지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.'))
+      setError(message(err, '사진첩 만들기 실패 · 인터넷 연결 확인 후 다시 시도'))
       setBusy(false)
     }
   }
@@ -229,17 +229,17 @@ function Upload({
         await uploadPhoto(album.id, file, caption)
       } catch (err) {
         failed.push(file)
-        reason = message(err, '연결을 확인하고 다시 올려 주세요.')
+        reason = message(err, '인터넷 연결 확인 후 다시 올리기')
       }
       setProgress(index + 1)
     }
     setProgress(null)
     if (failed.length) {
-      setError(`${failed.length}장을 올리지 못했어요. ${reason}`)
+      setError(`사진 ${failed.length}장 업로드 실패 · ${reason}`)
       setQueue(failed)
     } else {
       close()
-      notify(`사진 ${queue.length}장을 올렸어요.`)
+      notify(`사진 ${queue.length}장 업로드 완료`)
     }
   }
   return (
@@ -269,9 +269,7 @@ function Upload({
             maxLength={120}
             value={caption}
             disabled={busy}
-            placeholder={
-              queue.length === 1 ? '기억하고 싶은 순간을 적어 보세요.' : '선택한 사진에 같은 설명이 들어가요.'
-            }
+            placeholder={queue.length === 1 ? '사진에 남길 한마디' : '선택한 사진 모두에 같은 설명 적용'}
             onChange={(e) => setCaption(e.target.value)}
           />
         </label>
@@ -316,7 +314,7 @@ function Viewer({
     try {
       await toggleLike(photo)
     } catch {
-      setError('좋아요를 저장하지 못했어요. 다시 시도해 주세요.')
+      setError('좋아요 저장 실패 · 잠시 후 다시 시도')
     } finally {
       setLiking(false)
     }
@@ -327,9 +325,9 @@ function Viewer({
     try {
       await deletePhoto(photo)
       close()
-      notify('사진을 삭제했어요.')
+      notify('사진 삭제 완료')
     } catch {
-      setError('사진을 삭제하지 못했어요. 연결을 확인하고 다시 시도해 주세요.')
+      setError('사진 삭제 실패 · 인터넷 연결 확인 후 다시 시도')
       setBusy(false)
     }
   }
@@ -383,7 +381,7 @@ function Viewer({
           {photo.caption && <p>{photo.caption}</p>}
           {confirm && (
             <div className="gallery-confirm between">
-              <strong>사진을 삭제할까요?</strong>
+              <strong>선택한 사진 1장 삭제</strong>
               <div className="row">
                 <button className="secondary" disabled={busy} autoFocus onClick={() => setConfirm(false)}>
                   취소
@@ -437,8 +435,8 @@ function AlbumFeed({ album, photos, me, members, notify }: GalleryProps & { albu
       {photos.length === 0 ? (
         <div className="gallery-empty panel">
           <Camera size={42} strokeWidth={1.5} />
-          <h3>첫 사진을 올려 보세요</h3>
-          <p className="muted">한 번에 여러 장을 고를 수 있어요.</p>
+          <h3>첫 사진 올리기</h3>
+          <p className="muted">한 번에 여러 장 선택 가능</p>
         </div>
       ) : (
         <div className="gallery-grid">
@@ -515,13 +513,13 @@ export default function Gallery(props: GalleryProps) {
           done={(id) => {
             setSelected(id)
             setCreating(false)
-            props.notify('사진첩을 만들었어요.')
+            props.notify('새 사진첩 생성 완료')
           }}
         />
       )}
       {failed ? (
         <div className="gallery-empty panel">
-          <p role="alert">사진첩을 불러오지 못했어요.</p>
+          <p role="alert">사진첩 불러오기 실패</p>
           <button
             className="secondary"
             onClick={() => {
@@ -534,17 +532,17 @@ export default function Gallery(props: GalleryProps) {
         </div>
       ) : !albums ? (
         <p className="muted" role="status">
-          사진첩을 불러오는 중…
+          사진첩 불러오는 중…
         </p>
       ) : !album ? (
         !creating && (
           <div className="gallery-empty panel">
             <Images size={46} strokeWidth={1.5} />
-            <h2>첫 모임 사진을 모아 봐요</h2>
+            <h2>여덟 명이 함께 쓰는 사진첩</h2>
             <p className="muted">
-              모임 날짜와 이름으로 사진첩을 만들면
+              모임 이름과 날짜로 새 사진첩 추가
               <br />
-              여덟 명이 함께 사진을 올릴 수 있어요.
+              멤버 누구나 사진 업로드 가능
             </p>
           </div>
         )
@@ -570,7 +568,7 @@ export default function Gallery(props: GalleryProps) {
             <AlbumFeed key={album.id} album={album} photos={images[album.id]} {...props} />
           ) : (
             <p className="muted" role="status">
-              사진을 불러오는 중…
+              사진 불러오는 중…
             </p>
           )}
         </>
