@@ -2,14 +2,16 @@
   box-sizing: border-box;
 }
 :root {
-  --ink: #172329;
-  --muted: #647078;
-  --line: #e0e5e6;
-  --green: #08765d;
-  --mint: #e1f5ee;
-  --red: #c44343;
-  --subtle: #f2f5f5;
-  --paper: #f7f8f9;
+  --ink: #11243e;
+  --muted: #556981;
+  --line: #dce5f0;
+  --accent: #0862d8;
+  --accent-strong: #0a4eaa;
+  --accent-soft: #e4f0ff;
+  --accent-line: #c9defa;
+  --red: #bf374b;
+  --subtle: #eff4fa;
+  --paper: #f5f8fc;
   --gap: 24px;
   color: var(--ink);
   background: var(--paper);
@@ -22,14 +24,14 @@
   letter-spacing: -0.018em;
   word-break: keep-all;
   overflow-wrap: anywhere;
-  caret-color: var(--green);
-  scrollbar-color: #c5cfcd var(--paper);
+  caret-color: var(--accent);
+  scrollbar-color: #b1c6df var(--paper);
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
 }
 ::selection {
-  background: #b5e9d8;
-  color: #143b31;
+  background: var(--accent-line);
+  color: var(--ink);
 }
 body,
 h1,
@@ -93,7 +95,7 @@ svg {
   stroke-width: 3.4;
 }
 :focus-visible {
-  outline: 3px solid #148065;
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
   border-radius: 6px;
 }
@@ -113,14 +115,14 @@ textarea {
   font-size: 16px;
   font-weight: 450;
   padding: 11px 13px;
-  border: 1px solid #cbd4d6;
+  border: 1px solid #8195af;
   border-radius: 10px;
   background: white;
   resize: vertical;
 }
 input::placeholder,
 textarea::placeholder {
-  color: #6c767e;
+  color: #607187;
 }
 .check {
   display: flex;
@@ -130,7 +132,7 @@ textarea::placeholder {
   font-weight: 550;
 }
 input[type='checkbox'] {
-  accent-color: var(--green);
+  accent-color: var(--accent);
   width: 20px;
   height: 20px;
   margin: 0;
@@ -168,7 +170,7 @@ p {
 }
 .accent,
 .link {
-  color: var(--green);
+  color: var(--accent);
   font-weight: 660;
 }
 .link {
@@ -240,7 +242,7 @@ p {
   text-align: center;
 }
 .primary {
-  background: var(--green);
+  background: var(--accent);
   color: white;
 }
 .secondary {
@@ -260,7 +262,7 @@ p {
 }
 .google {
   font-size: 14px;
-  border: 1px solid #d6dcde;
+  border: 1px solid #ccd8e8;
   background: #fff;
   gap: 10px;
   min-height: 40px;
@@ -273,8 +275,8 @@ p {
   align-items: center;
   gap: 6px;
   border-radius: 99px;
-  background: var(--mint);
-  color: #07694f;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
   font-size: 13px;
   font-weight: 680;
   padding: 4px 10px;
@@ -288,8 +290,8 @@ p {
   display: inline-grid;
   place-items: center;
   font-size: 14px;
-  color: #275d59;
-  background: #dff2ee;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
 }
 .gate {
   text-align: center;
@@ -323,7 +325,7 @@ header {
 }
 .wordmark {
   position: relative;
-  color: #141f24;
+  color: var(--ink);
   font:
     400 32px/1.32 Pacifico,
     cursive;
@@ -336,7 +338,7 @@ header {
   transform: rotate(-3deg);
   bottom: 0;
   right: -7px;
-  color: #0d9673;
+  color: var(--accent);
 }
 nav {
   align-self: stretch;
@@ -352,7 +354,7 @@ nav a {
   justify-content: center;
   min-width: 44px;
   font-size: 16px;
-  color: #586269;
+  color: var(--muted);
   position: relative;
   padding: 0 5px;
   font-weight: 610;
@@ -360,7 +362,7 @@ nav a {
 }
 nav a[aria-current] {
   font-weight: 740;
-  color: var(--green);
+  color: var(--accent);
 }
 nav a[aria-current]::after {
   content: '';
@@ -437,7 +439,7 @@ nav small {
   gap: 12px;
 }
 .post-body p {
-  color: #515c62;
+  color: var(--muted);
   font-size: 16px;
   margin: 8px 0 21px;
 }
@@ -445,17 +447,17 @@ nav small {
   min-height: 50px;
 }
 .dues {
-  background: #e5f4ee;
-  border-color: #d4eae1;
+  background: #eaf3ff;
+  border-color: var(--accent-line);
 }
 .dues h2 {
-  color: #144c42;
+  color: #163d75;
   font-size: 19px;
 }
 .dues-count {
   font-size: 20px;
   font-weight: 650;
-  color: #0a4e3f;
+  color: var(--accent-strong);
   margin: 11px 0 6px;
 }
 .dues-count strong {
@@ -466,10 +468,10 @@ nav small {
 .dues-count span {
   font-size: 14px;
   font-weight: 500;
-  color: #43645b;
+  color: #3f5e88;
 }
 .dues > p {
-  color: #385e53;
+  color: #324f76;
   font-size: 15px;
   font-weight: 520;
 }
@@ -488,10 +490,10 @@ nav small {
   font-weight: 600;
 }
 .topic-link + .topic-link {
-  border-top: 1px solid #edf0f0;
+  border-top: 1px solid var(--line);
 }
 .topic-link > svg:last-child {
-  color: #7b898f;
+  color: #6481a4;
 }
 .topic-description {
   white-space: pre-wrap;
@@ -525,17 +527,17 @@ nav small {
   padding: 10px 15px;
   border-radius: 10px;
   font-weight: 640;
-  color: #59676b;
+  color: var(--muted);
 }
 .tabs a[aria-current] {
   color: white;
-  background: var(--green);
+  background: var(--accent);
 }
 .rule-more {
   margin-top: 15px;
   padding-top: 15px;
-  border-top: 1px solid #c9e0d7;
-  color: #27564a;
+  border-top: 1px solid var(--accent-line);
+  color: #324f76;
 }
 .rule-more p + p {
   margin-top: 7px;
@@ -547,7 +549,7 @@ dt {
 }
 dd,
 .topic-content {
-  color: #46535d;
+  color: #40536c;
   line-height: 1.68;
 }
 dl {
@@ -583,9 +585,9 @@ dl {
 .decision {
   white-space: pre-wrap;
   border-radius: 10px;
-  background: var(--mint);
+  background: var(--accent-soft);
   padding: 14px;
-  color: #134e40;
+  color: #163d75;
 }
 dialog {
   color: var(--ink);
@@ -613,7 +615,7 @@ dialog::backdrop {
   bottom: calc(30px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
-  background: #172b2b;
+  background: var(--ink);
   color: #fff;
   border-radius: 12px;
   padding: 13px 18px;
@@ -623,7 +625,7 @@ dialog::backdrop {
   width: max-content;
   max-width: 92vw;
   font-size: 15px;
-  box-shadow: 0 8px 18px #0b191a1a;
+  box-shadow: 0 8px 18px #1027481a;
 }
 .toast button {
   padding: 12px;
@@ -674,7 +676,7 @@ dialog::backdrop {
   color: var(--red);
 }
 .day6 {
-  color: #276ac1;
+  color: #3065ad;
 }
 .mini {
   row-gap: 3px;
@@ -692,33 +694,34 @@ dialog::backdrop {
   border-top: 1px solid var(--line);
   font-size: 15px;
   font-weight: 660;
-  color: var(--green);
+  color: var(--accent);
 }
 .large {
   gap: 5px;
 }
 .large .day {
   height: 68px;
-  border: 1px solid #e7ebec;
+  border: 1px solid var(--line);
 }
 .day small {
   font-size: 12px;
   font-weight: 600;
 }
 .day.best {
-  background: var(--mint);
-  color: #076950;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 710;
 }
 .day.fixed,
 .date-list button.active {
-  background: var(--green);
+  background: var(--accent);
   color: white;
 }
 .mini .day.fixed small {
   position: absolute;
   top: 1px;
   right: -4px;
-  background: var(--green);
+  background: var(--accent);
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -726,7 +729,12 @@ dialog::backdrop {
   height: 14px;
 }
 .day.selected {
-  box-shadow: inset 0 0 0 2px var(--green);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.day.fixed.selected:not(.off) {
+  box-shadow:
+    inset 0 0 0 2px var(--accent),
+    inset 0 0 0 4px white;
 }
 .day.off {
   background: #fce7e7;
@@ -755,7 +763,7 @@ dialog::backdrop {
   align-items: center;
   gap: 12px;
   margin-top: 17px;
-  color: #52635e;
+  color: var(--muted);
   font-size: 13px;
 }
 .legend span {
@@ -770,11 +778,11 @@ dialog::backdrop {
   width: 13px;
   height: 13px;
   border-radius: 4px;
-  background: var(--mint);
-  border: 1px solid #98d8c4;
+  background: var(--accent-soft);
+  border: 1px solid #477ab9;
 }
 .legend i.fixed-dot {
-  background: var(--green);
+  background: var(--accent);
 }
 .calendar-pane > .muted,
 .calendar-pane > .primary,
@@ -799,15 +807,15 @@ dialog::backdrop {
   width: 43px;
   height: 38px;
   border-radius: 8px;
-  color: #076950;
-  background: var(--mint);
+  color: var(--accent-strong);
+  background: var(--accent-soft);
   font-weight: 630;
   font-size: 14px;
 }
 .reason {
   white-space: pre-wrap;
   padding-left: 46px;
-  color: #56646a;
+  color: var(--muted);
 }
 .attendance > p {
   margin-top: 14px;
@@ -827,25 +835,25 @@ dialog::backdrop {
   height: 40px;
   font-weight: 660;
   font-size: 15px;
-  color: #505f64;
+  color: var(--muted);
   border-radius: 9px;
 }
 .edit-switch button[aria-pressed='true'] {
   background: white;
-  color: var(--green);
-  box-shadow: 0 2px 5px #183b3112;
+  color: var(--accent);
+  box-shadow: 0 2px 5px #123b7012;
 }
 .edit-hint {
   min-height: 36px;
   margin: 8px 0 12px;
-  color: #506168;
+  color: var(--muted);
   font-size: 14px;
 }
 .edit-hint .link {
   flex-shrink: 0;
 }
 .edit .day.selected {
-  background: var(--green);
+  background: var(--accent);
   color: white;
 }
 .period .icon-btn {
@@ -862,23 +870,23 @@ dialog::backdrop {
 }
 @media (hover: hover) {
   .primary:hover:not(:disabled) {
-    background: #035741;
+    background: var(--accent-strong);
   }
   .secondary:hover:not(:disabled),
   .google:hover,
   .icon-btn:hover:not(:disabled) {
-    background: #eaf0ee;
+    background: var(--accent-soft);
   }
-  .day:hover:not(.fixed, .off) {
-    background: #d8f1e7;
-    color: #095544;
+  .day:hover:not(.fixed, .off, .selected) {
+    background: #d6e8ff;
+    color: var(--accent-strong);
   }
   .link:hover,
   .calendar-link:hover,
   .topic-link:hover,
   nav a:hover,
   .topic > .between:hover {
-    color: var(--green);
+    color: var(--accent);
   }
   .link:hover,
   .calendar-link:hover {

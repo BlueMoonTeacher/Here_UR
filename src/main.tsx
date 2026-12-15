@@ -79,7 +79,7 @@ function Home() {
         <article className="panel post">
           <div className="between byline">
             <a className="row" href="#members">
-              <img className="group-photo" src="/gull-192.png" alt="" width="44" height="44" />
+              <img className="group-photo" src="/gull-blue-192.png" alt="" width="44" height="44" />
               <div>
                 <b>부산교대 유아과 13학번</b>
                 <span>남자 동기 모임 · 정원 8명</span>
