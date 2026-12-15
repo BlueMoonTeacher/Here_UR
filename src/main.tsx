@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { Icon } from './icons'
+import InstallButton from './Install'
 import {
   login,
   logout,
@@ -85,14 +86,17 @@ function Home() {
               <b>부산교대 유아과 13학번</b>
               <span>남자 동기 모임 · 정원 8명</span>
             </a>
-            <button
-              className="icon-btn"
-              title="모임 링크 공유"
-              aria-label="모임 링크 공유"
-              onClick={() => share(notify)}
-            >
-              <Icon name="share" size={23} />
-            </button>
+            <div className="row byline-actions">
+              <InstallButton />
+              <button
+                className="icon-btn"
+                title="모임 링크 공유"
+                aria-label="모임 링크 공유"
+                onClick={() => share(notify)}
+              >
+                <Icon name="share" size={23} />
+              </button>
+            </div>
           </div>
           <img
             className="cover"
@@ -298,3 +302,9 @@ function App() {
 }
 
 createRoot(document.getElementById('root')!).render(<App />)
+
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch((error) => {
+    console.warn('서비스 워커 등록 실패', error)
+  })
+}

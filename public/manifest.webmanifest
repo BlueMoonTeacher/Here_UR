@@ -1,13 +1,17 @@
 {
   "name": "Here UR · 유아과 13학번",
   "short_name": "Here UR",
+  "description": "부산교대 유아과 13학번 동기들의 방학 일정 조율, 계칙과 안건, 모임 사진첩",
+  "id": "/",
+  "scope": "/",
   "lang": "ko",
   "display": "standalone",
   "theme_color": "#0862d8",
   "background_color": "#f5f8fc",
   "start_url": "/",
   "icons": [
-    { "src": "/gull-leaf-512.png", "type": "image/png", "sizes": "512x512" },
-    { "src": "/gull-leaf-192.png", "type": "image/png", "sizes": "192x192" }
+    { "src": "/gull-round-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+    { "src": "/gull-round-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
+    { "src": "/gull-maskable-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
   ]
 }

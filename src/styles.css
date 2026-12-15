@@ -312,6 +312,7 @@ main.shell {
 }
 header {
   position: sticky;
+  padding-top: env(safe-area-inset-top);
   top: 0;
   z-index: 5;
   background: white;
@@ -442,8 +443,28 @@ nav small {
   font-size: 13px;
   font-weight: 500;
 }
-.byline .icon-btn {
+.byline-actions {
+  flex: none;
+  gap: 6px;
+}
+.byline-actions > .icon-btn {
   margin-right: -6px;
+}
+.install {
+  min-height: 44px;
+  padding-inline: 5px;
+}
+.install-steps {
+  margin: 0;
+  padding-inline-start: 1.4em;
+  line-height: 1.6;
+}
+.install-steps li + li {
+  margin-top: 10px;
+}
+.install-steps li::marker {
+  color: var(--accent);
+  font-weight: 700;
 }
 .cover {
   display: block;
