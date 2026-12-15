@@ -5,6 +5,7 @@ const fs = 'http://127.0.0.1:8188'
 const pid = 'demo-here-ur'
 const email = 'owner@example.test'
 const errors = []
+const firstTitle = '27년 제 1회 정기 모임'
 let page
 let server
 const shot = async (p, name) => {
@@ -44,6 +45,113 @@ async function logIn(browser, mail, name, mobile = false) {
   await p.getByText('실명 등록하기').click()
   return p
 }
+async function emulatorDoc(path, fields) {
+  const resp = await fetch(fs + '/v1/projects/' + pid + '/databases/(default)/documents/' + path, {
+    method: fields ? 'PATCH' : 'GET',
+    headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+    body: fields ? JSON.stringify({ fields }) : undefined,
+  })
+  assert(resp.ok)
+  return resp.json()
+}
+
+async function meetingFlow(a, b) {
+  const responses = 'months/2027-01/responses'
+  const original = await emulatorDoc(responses)
+  assert.equal(original.documents.length, 2)
+  assert.equal((await emulatorDoc('months/2027-01')).fields.confirmed.stringValue, '2027-01-09')
+
+  await a.getByRole('button', { name: '모임 등록' }).click()
+  await a.getByLabel('모임 이름').fill('여름 모임')
+  await a.getByLabel('시작일').fill('2027-08-10')
+  await a.getByLabel('종료일').fill('2027-08-09')
+  assert(await a.locator('dialog button.primary').isDisabled())
+  await a.getByLabel('종료일').fill('2027-08-18')
+  await shot(a, 'new-meeting')
+  await a.locator('dialog button.primary').click()
+  await a.locator('h1').getByText('여름 모임').waitFor()
+  await a.getByText('아직 응답 없음').waitFor()
+  assert.equal(await a.locator('.large .day:enabled').count(), 9)
+  assert.equal(await a.locator('.day:disabled small').count(), 0)
+  assert.equal(await a.locator('.arrows').count(), 0)
+  page = b
+  await b.locator('h1').getByText(firstTitle).waitFor()
+  assert.equal(await b.getByRole('button', { name: '모임 등록' }).count(), 0)
+  await b.locator('nav a[href="#home"]').click()
+  await b.locator('h1').getByText('여름 모임').waitFor()
+  await b.getByText('내 일정 입력', { exact: true }).click()
+  await b.locator('.edit').waitFor()
+  assert.equal(await b.locator('.edit .day:enabled').count(), 9)
+  assert(await b.locator('.edit .day').nth(8).isDisabled())
+  assert(await b.locator('.edit .day').nth(18).isDisabled())
+  await b.locator('.edit .day').nth(10).click()
+  await b.locator('.edit .day').nth(12).click()
+  await b.locator('.period input').fill('여름 연수')
+  await shot(b, 'summer-editor')
+  await b.getByRole('button', { name: '내 일정 저장' }).click()
+  await a.locator('.legend').getByText('1 / 8명 응답').waitFor()
+  assert.deepEqual(await a.locator('.date-list button').allTextContents(), [
+    '10일',
+    '14일',
+    '15일',
+    '16일',
+    '17일',
+    '18일',
+  ])
+  await a.locator('.large .day').nth(11).click()
+  await a.locator('.reason').getByText('여름 연수').waitFor()
+  await a.locator('.large .day').nth(17).click()
+  await a.getByText('이날로 확정').click()
+  await b.locator('.recommendation').getByText('8월 18일 (수) 모임 확정').waitFor()
+  await shot(b, 'summer-schedule')
+  await b.getByText('내 일정 수정').click()
+  await b.locator('.period input').waitFor()
+  page = a
+  await a.setViewportSize({ width: 360, height: 800 })
+  await a.getByRole('button', { name: '모임 등록' }).click()
+  await a.getByLabel('모임 이름').fill('방학 여행')
+  await a.getByLabel('시작일').fill('2027-07-30')
+  await a.getByLabel('종료일').fill('2027-08-02')
+  await shot(a, 'meeting-mobile')
+  await a.locator('dialog button.primary').click()
+  await a.locator('h1').getByText('방학 여행').waitFor()
+  await a.getByText('아직 응답 없음').waitFor()
+  assert.equal(await b.locator('.period input').inputValue(), '여름 연수')
+  await b.getByText('취소', { exact: true }).click()
+  await b.getByLabel('모임 선택').selectOption({ index: 0 })
+  await b.locator('h1').getByText('방학 여행').waitFor()
+  await b.getByText('내 일정 입력', { exact: true }).click()
+  await b.locator('.edit .day').nth(30).click()
+  await b.getByRole('button', { name: '다음 달' }).click()
+  assert(await b.getByRole('button', { name: '다음 달' }).isDisabled())
+  await b.locator('.edit .day').first().click()
+  await b.locator('.period input').fill('방학 캠프')
+  await b.getByRole('button', { name: '내 일정 저장' }).click()
+  await a.locator('.date-list button').last().getByText('8/2').waitFor()
+  assert.deepEqual(await a.locator('.date-list button').allTextContents(), ['7/30', '8/2'])
+  await a.locator('.date-list button').last().click()
+  await a.locator('.month-head').getByText('2027년 8월').waitFor()
+  await a.locator('.day').first().click()
+  await a.locator('.reason').getByText('방학 캠프').waitFor()
+  await a.getByLabel('모임 선택').selectOption('2027-01')
+  await a.getByText('응답 2명 중', { exact: false }).waitFor()
+  await a.locator('.large .day').nth(4).click()
+  await a.locator('.reason').getByText('가족 여행').waitFor()
+  await a.locator('.recommendation').getByText('1월 9일 (토) 모임 확정').waitFor()
+  await shot(a, 'meeting-picker')
+  await a.goto(url + '#schedule/2027-08-17/2027-01')
+  await a.locator('.attendance h2').getByText('1월 9일 (토)').waitFor()
+  await a.goto(url + '#schedule/edit/2027-08')
+  await a.getByText('등록되지 않은 모임').waitFor()
+  assert.equal(await a.locator('.edit').count(), 0)
+  await a.goto(url + '#schedule/edit')
+  await a.waitForURL(/#schedule\/edit\/[A-Za-z0-9]{20}$/)
+  await a.locator('.meeting-header b').getByText('방학 여행').waitFor()
+  await a.setViewportSize({ width: 1366, height: 900 })
+  assert.deepEqual(await emulatorDoc(responses), original)
+  assert.equal((await emulatorDoc('months/2027-01')).fields.confirmed.stringValue, '2027-01-09')
+  console.log('Owner-only registration, date bounds, multi-month replies, previous meeting preservation: OK')
+}
 async function main() {
   assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, '127.0.0.1:9198')
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8188')
@@ -67,10 +175,14 @@ async function main() {
   const browser = await chromium.launch({ channel: 'chrome' })
   const a = await logIn(browser, email, '김모임')
   await a.locator('a.user').waitFor()
-  await a.getByRole('button', { name: '다음 달' }).click()
-  await a.locator('.month-head').getByText('2027년 2월').waitFor()
-  await a.getByRole('button', { name: '이전 달' }).click()
+  await a.locator('h1').getByText(firstTitle).waitFor()
   await a.locator('.month-head').getByText('2027년 1월').waitFor()
+  assert.equal(await a.locator('.arrows').count(), 0)
+  const owner = (await emulatorDoc('slots/1')).fields.uid.stringValue
+  await emulatorDoc('months/2027-01/responses/' + owner, {
+    days: { mapValue: { fields: { '04': { stringValue: '기존 불참 사유' } } } },
+  })
+  await a.getByText('내 일정 수정').waitFor()
   const b = await logIn(browser, 'member@example.test', '이친구', true)
   await b.getByText('가입 승인 대기 중').waitFor()
   console.log('Google sign in, registration, pending: OK')
@@ -83,7 +195,9 @@ async function main() {
   await a.locator('.listing').getByText('이친구', { exact: true }).waitFor()
   console.log('Owner acceptance and realtime: OK')
   await a.locator('nav a[href="#schedule"]').click()
-  await a.getByText('내 일정 입력', { exact: true }).click()
+  await a.getByText('내 일정 수정', { exact: true }).click()
+  assert.equal(await a.locator('input[id^=reason]').first().inputValue(), '기존 불참 사유')
+  await a.locator('.period button.icon-btn').click()
   await a.locator('.edit button.day').nth(3).click()
   await a.locator('.edit button.day').nth(7).click()
   assert.equal(await a.locator('.edit button.day.off').count(), 5)
@@ -114,6 +228,9 @@ async function main() {
   await b.locator('input[type=checkbox]').check()
   await b.getByRole('button', { name: '내 일정 저장', exact: true }).click()
   await b.getByText('내 일정 수정').waitFor()
+  await b.getByText('내 일정 수정').click()
+  assert(await b.getByLabel('조율 기간 내 모든 날짜 참석 가능').isChecked())
+  await b.getByText('취소', { exact: true }).click()
   await b.locator('.large button.day').nth(5).click()
   await b.locator('.reason').filter({ hasText: '가족 여행' }).waitFor()
   await shot(b, 'mobile-schedule')
@@ -124,6 +241,7 @@ async function main() {
   await b.locator('.recommendation').getByText('1월 9일 (토) 모임 확정').waitFor()
   await shot(a, 'schedule')
   console.log('Save, rank, confirm and realtime blocked reasons: OK')
+  await meetingFlow(a, b)
   await a.locator('nav a[href="#rules"]').click()
   await a.locator('.tabs a').last().click()
   await a.getByText('결혼 축하금', { exact: true }).click()

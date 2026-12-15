@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { confirmDate, saveResponse, type Response } from './data'
 import { Icon } from './icons'
+import { MeetingHeader } from './MeetingHeader'
 import {
   days,
   dayReasons,
@@ -8,7 +9,7 @@ import {
   periodsFor,
   type Period,
   dateText,
-  firstMonth,
+  monthDates,
   monthText,
   rankDates,
   shiftMonth,
@@ -29,29 +30,45 @@ export function Calendar({
   selected?: string
   blocked?: Response['blocked']
 }) {
-  const { month, setMonth, data } = useGroup()
-  const { dates, recommended } = rankDates(month, data?.responses ?? [])
+  const { meeting, data } = useGroup()
+  const first = meeting.start.slice(0, 7)
+  const last = meeting.end.slice(0, 7)
+  const [browsed, setBrowsed] = useState('')
+  const { dates, recommended } = rankDates(meeting, data?.responses ?? [])
+  // The overview follows the selected day. Editing keeps the visible month
+  // separate from the start of an unfinished range.
+  const month =
+    (!blocked && selected?.slice(0, 7)) || browsed || (mini && data?.confirmed?.slice(0, 7)) || first
+  function pageMonth(by: number) {
+    const next = shiftMonth(month, by)
+    if (next < first || next > last) return
+    if (mini || blocked) setBrowsed(next)
+    else
+      choose(recommended.find((d) => d.startsWith(next)) ?? dates.find((d) => d.date.startsWith(next))!.date)
+  }
   const counts = !blocked && !!data?.responses.length
   const free = recommended.length > 0
   return (
     <>
       <div className="between month-head">
         <h2>{monthText(month)}</h2>
-        {!blocked && (
+        {first !== last && (
           <div className="arrows">
             <button
               className="icon-btn"
+              type="button"
               aria-label="이전 달"
-              disabled={month <= firstMonth}
-              onClick={() => setMonth(shiftMonth(month, -1))}
+              disabled={month <= first}
+              onClick={() => pageMonth(-1)}
             >
               <Icon name="left" size={22} />
             </button>
             <button
               className="icon-btn"
+              type="button"
               aria-label="다음 달"
-              disabled={month >= '2099-12'}
-              onClick={() => setMonth(shiftMonth(month, 1))}
+              disabled={month >= last}
+              onClick={() => pageMonth(1)}
             >
               <Icon name="right" size={22} />
             </button>
@@ -64,8 +81,24 @@ export function Calendar({
             {d}
           </div>
         ))}
-        {dates.map(({ date, count }, i) => {
+        {monthDates(month).map((date, i) => {
           const dow = weekday(date)
+          const position = i === 0 ? { gridColumnStart: dow + 1 } : undefined
+          const entry = dates.find((d) => d.date === date)
+          if (!entry)
+            return (
+              <button
+                key={date}
+                className="day outside"
+                type="button"
+                disabled
+                style={position}
+                aria-label={shortDate(date) + ', 조율 기간 외'}
+              >
+                {i + 1}
+              </button>
+            )
+          const { count } = entry
           const off = blocked && Object.hasOwn(blocked, date)
           const best = !blocked && recommended.includes(date)
           const fixed = data?.confirmed === date
@@ -90,7 +123,7 @@ export function Calendar({
                 (counts ? ', ' + count + '명 가능' : '') +
                 (fixed ? ', 확정' : '')
               }
-              style={i === 0 ? { gridColumnStart: dow + 1 } : undefined}
+              style={position}
             >
               <span>{i + 1}</span>
               {blocked && date === selected ? (
@@ -128,23 +161,23 @@ export function Calendar({
 }
 
 export function EditButton() {
-  const { me, data } = useGroup()
+  const { me, data, meeting } = useGroup()
   const entered = data?.responses.some((r) => r.uid === me?.uid)
   return (
-    <a href="#schedule/edit" className="primary full">
+    <a href={me ? '#schedule/edit/' + meeting.id : '#schedule/edit'} className="primary full">
       {entered ? '내 일정 수정' : '내 일정 입력'}
     </a>
   )
 }
 
-function Editor({ initial }: { initial: Response['blocked'] }) {
-  const { month, notify } = useGroup()
+function Editor({ initial }: { initial?: Response['blocked'] }) {
+  const { meeting, notify } = useGroup()
   const [range, setRange] = useState(true)
   const [anchor, setAnchor] = useState('')
-  const [rows, setRows] = useState(() => periodsFor(initial))
-  const [all, setAll] = useState(false)
+  const [rows, setRows] = useState(() => periodsFor(initial ?? {}, true, meeting))
+  const [all, setAll] = useState(() => !!initial && !Object.keys(initial).length)
   const { run, waiting, error } = useAction()
-  const blocked = dayReasons(rows)
+  const blocked = dayReasons(rows, meeting)
   const count = Object.keys(blocked).length
   const canSave = !anchor && (count ? rows.every((r) => r.reason.trim()) : all)
   function changeMode(group: boolean) {
@@ -165,7 +198,7 @@ function Editor({ initial }: { initial: Response['blocked'] }) {
       setAnchor(date)
       return
     }
-    const dates = periodDays(anchor, date)
+    const dates = periodDays(anchor, date, meeting)
     const additions = Object.fromEntries(dates.filter((d) => !(d in blocked)).map((d) => [d, '']))
     if (Object.keys(additions).length < dates.length) notify('중복 날짜는 기존 사유 유지')
     const added = periodsFor(additions)
@@ -188,9 +221,9 @@ function Editor({ initial }: { initial: Response['blocked'] }) {
         e.preventDefault()
         if (canSave)
           void run(async () => {
-            await saveResponse(month, blocked)
+            await saveResponse(meeting, blocked)
             notify('내 일정 저장 완료')
-            go('schedule')
+            go('schedule/view/' + meeting.id)
           })
       }}
     >
@@ -233,7 +266,7 @@ function Editor({ initial }: { initial: Response['blocked'] }) {
                 setAnchor('')
               }}
             />
-            이번 달 모든 날짜 참석 가능
+            조율 기간 내 모든 날짜 참석 가능
           </label>
         ) : (
           rows.map((row, index) => {
@@ -289,7 +322,7 @@ function Editor({ initial }: { initial: Response['blocked'] }) {
           })
         )}
         <p className="muted small">
-          선택한 날짜 외에는 참석 가능으로 집계
+          조율 기간 중 선택하지 않은 날은 참석 가능으로 집계
           <br />
           불참 사유는 멤버에게만 공개
         </p>
@@ -297,7 +330,7 @@ function Editor({ initial }: { initial: Response['blocked'] }) {
         <button disabled={waiting || !canSave} className="primary full">
           {waiting ? '저장 중' : '내 일정 저장'}
         </button>
-        <a className="link" href="#schedule">
+        <a className="link" href={'#schedule/view/' + meeting.id}>
           취소
         </a>
       </section>
@@ -306,7 +339,7 @@ function Editor({ initial }: { initial: Response['blocked'] }) {
 }
 
 function Attendance({ date }: { date: string }) {
-  const { me, data, month, members, notify } = useGroup()
+  const { me, data, meeting, members, notify } = useGroup()
   const { run, waiting, error } = useAction()
   if (!data) return null
   const fixed = data.confirmed === date
@@ -347,7 +380,7 @@ function Attendance({ date }: { date: string }) {
                 ? '모임 날짜 확정 취소'
                 : dateText(date) + (data.confirmed ? '로 모임 날짜 변경' : ' 모임 확정')
               if (!confirm(prompt)) return
-              await confirmDate(month, fixed ? null : date)
+              await confirmDate(meeting, fixed ? null : date)
               notify(fixed ? '확정 취소 완료' : '모임 날짜 확정 완료')
             })
           }
@@ -361,10 +394,30 @@ function Attendance({ date }: { date: string }) {
 }
 
 export default function Schedule({ action }: { action?: string }) {
-  const { me, month, data } = useGroup()
-  const [picked, setPicked] = useState('')
+  const { me, meeting, data } = useGroup()
   const editing = action === 'edit'
-  const { recommended, best, dates } = rankDates(month, data?.responses ?? [])
+  if (editing && !me)
+    return <Gate title="내 일정 입력" desc="Google 로그인과 실명 등록 후 승인된 멤버만 일정 입력 가능" />
+  const mine = data?.responses.find((r) => r.uid === me?.uid)
+  return (
+    <>
+      <MeetingHeader editing={editing} />
+      {me && !data ? (
+        <div className="panel pad">일정 불러오는 중</div>
+      ) : editing ? (
+        <Editor key={meeting.id} initial={mine?.blocked} />
+      ) : (
+        <Overview key={meeting.id + action} action={action} />
+      )}
+    </>
+  )
+}
+
+function Overview({ action }: { action?: string }) {
+  const { me, meeting, data } = useGroup()
+  const [picked, setPicked] = useState('')
+  const { recommended, best, dates } = rankDates(meeting, data?.responses ?? [])
+  const multipleMonths = meeting.start.slice(0, 7) !== meeting.end.slice(0, 7)
   const explicit = [picked, action].find((s) => dates.some((d) => d.date === s))
   const focus =
     explicit ||
@@ -372,93 +425,73 @@ export default function Schedule({ action }: { action?: string }) {
     recommended[0] ||
     dates.find((d) => d.date >= today())?.date ||
     dates[0].date
-  const mine = data?.responses.find((r) => r.uid === me?.uid)
   const count = dates.find((d) => d.date === focus)?.count ?? 0
-  if (editing && !me)
-    return <Gate title="내 일정 입력" desc="Google 로그인과 실명 등록 후 승인된 멤버만 일정 입력 가능" />
   return (
-    <>
-      <div className="between page-title">
-        <h1>{editing ? '내 일정 입력' : '일정 조율'}</h1>
-        {editing && (
-          <a className="link" href="#schedule">
-            <Icon name="left" size={17} />
-            일정 현황
-          </a>
-        )}
-      </div>
-      {me && !data ? (
-        <div className="panel pad">일정 불러오는 중</div>
-      ) : editing && me ? (
-        <Editor initial={mine?.blocked ?? {}} />
-      ) : (
-        <div className="columns">
-          <div className="stack">
-            <section className="panel pad calendar-pane">
-              <Calendar choose={setPicked} selected={focus} />
-              {!me && <p className="small muted">{dateText(focus)} · 가입 승인 후 참석 현황 확인 가능</p>}
-              {me && (
-                <button
-                  className="selection between"
-                  onClick={() => {
-                    const detail = document.getElementById('attendance')
-                    detail?.focus({ preventScroll: true })
-                    detail?.scrollIntoView({ block: 'start' })
-                  }}
-                >
-                  <b>
-                    {shortDate(focus)} · {data?.responses.length ? count + '명 가능' : '응답 대기'}
-                  </b>
-                  <span className="link">상세 보기</span>
-                </button>
-              )}
-              {me && <EditButton />}
-            </section>
-          </div>
-          {me ? (
-            <aside className="stack">
-              <section className="panel pad recommendation">
-                {data?.confirmed && (
-                  <button className="link" onClick={() => setPicked(data.confirmed!)}>
-                    {shortDate(data.confirmed)} 모임 확정
-                  </button>
-                )}
-                <h2>최다 참석 가능일</h2>
-                {recommended.length ? (
-                  <>
-                    <p>
-                      응답 {data?.responses.length}명 중 최대 <b>{best}명</b> 참석 가능
-                    </p>
-                    {dates.length === recommended.length ? (
-                      <p className="accent">이번 달 모든 날짜 동률</p>
-                    ) : (
-                      <div className="date-list">
-                        {recommended.map((d) => (
-                          <button
-                            key={d}
-                            className={focus === d ? 'active' : ''}
-                            onClick={() => setPicked(d)}
-                          >
-                            {Number(d.slice(-2))}일
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <p className="muted">
-                    {!data?.responses.length ? '아직 응답 없음' : '남은 날짜 중 참석 가능일 없음'}
-                  </p>
-                )}
-                <p className="small muted">미응답자 {8 - (data?.responses.length ?? 0)}명 집계 제외</p>
-              </section>
-              <Attendance date={focus} />
-            </aside>
-          ) : (
-            <Gate title="멤버 일정 확인" desc="Google 로그인과 실명 등록 후 승인된 멤버만 일정 입력 가능" />
+    <div className="columns">
+      <div className="stack">
+        <section className="panel pad calendar-pane">
+          <Calendar choose={setPicked} selected={focus} />
+          {!me && <p className="small muted">{dateText(focus)} · 가입 승인 후 참석 현황 확인 가능</p>}
+          {me && (
+            <button
+              className="selection between"
+              onClick={() => {
+                const detail = document.getElementById('attendance')
+                detail?.focus({ preventScroll: true })
+                detail?.scrollIntoView({ block: 'start' })
+              }}
+            >
+              <b>
+                {shortDate(focus)} · {data?.responses.length ? count + '명 가능' : '응답 대기'}
+              </b>
+              <span className="link">상세 보기</span>
+            </button>
           )}
-        </div>
+          {me && <EditButton />}
+        </section>
+      </div>
+      {me ? (
+        <aside className="stack">
+          <section className="panel pad recommendation">
+            {data?.confirmed && (
+              <button className="link" onClick={() => setPicked(data.confirmed!)}>
+                {shortDate(data.confirmed)} 모임 확정
+              </button>
+            )}
+            <h2>최다 참석 가능일</h2>
+            {recommended.length ? (
+              <>
+                <p>
+                  응답 {data?.responses.length}명 중 최대 <b>{best}명</b> 참석 가능
+                </p>
+                {dates.length === recommended.length ? (
+                  <p className="accent">
+                    {dates.length === 1 ? shortDate(dates[0].date) : '조율 기간 내 모든 날짜 동률'}
+                  </p>
+                ) : (
+                  <div className="date-list">
+                    {recommended.map((d) => (
+                      <button key={d} className={focus === d ? 'active' : ''} onClick={() => setPicked(d)}>
+                        {multipleMonths
+                          ? Number(d.slice(5, 7)) + '/' + Number(d.slice(-2))
+                          : Number(d.slice(-2)) + '일'}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="muted">
+                {!data?.responses.length ? '아직 응답 없음' : '남은 날짜 중 참석 가능일 없음'}
+              </p>
+            )}
+            <p className="small muted">미응답자 {8 - (data?.responses.length ?? 0)}명 집계 제외</p>
+          </section>
+          <Attendance date={focus} />
+        </aside>
+      ) : (
+        <Gate title="멤버 일정 확인" desc="Google 로그인과 실명 등록 후 승인된 멤버만 일정 입력 가능" />
       )}
-    </>
+    </div>
   )
 }

@@ -14,6 +14,7 @@ import {
   setDoc,
   setLogLevel,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore'
 import { deleteObject, getMetadata, ref, uploadBytes } from 'firebase/storage'
@@ -162,7 +163,7 @@ test('unauthenticated and pending accounts cannot query shared data', async () =
   }
 })
 
-test('month responses support every day, no blocked days, and valid leap years with owner-only edits', async () => {
+test('only January 2027 remains writable through the original month paths', async () => {
   await setUpGroup()
   const db = member.firestore()
   const response = (month) => doc(db, 'months', month, 'responses/friend')
@@ -184,9 +185,147 @@ test('month responses support every day, no blocked days, and valid leap years w
     await assertFails(setDoc(january, { days: invalid }))
   }
   await assertFails(setDoc(january, { days, private: true }))
-  await assertFails(setDoc(response('2027-02'), { days: { 29: '여행' } }))
-  await assertSucceeds(setDoc(response('2028-02'), { days: { 29: '여행' } }))
-  await assertFails(setDoc(response('2027-04'), { days: { 31: '여행' } }))
+  await assertFails(setDoc(response('2027-02'), { days: {} }))
+  await assertFails(setDoc(response('2028-02'), { days: { 29: '여행' } }))
+  await assertFails(setDoc(doc(admin.firestore(), 'months/2027-02'), { confirmed: '2027-02-01' }))
+})
+
+function meeting(start, end) {
+  return { title: '겨울 모임', start, end, confirmed: null, createdAt: serverTimestamp() }
+}
+
+test('only the owner can create a meeting and confirm a date in its immutable period', async () => {
+  await setUpGroup()
+  const owner = admin.firestore()
+  const db = member.firestore()
+  const ref = doc(collection(owner, 'meetings'))
+  const other = doc(db, ref.path)
+  const draft = meeting('2027-12-30', '2028-03-02')
+  await assertFails(setDoc(other, draft))
+  await assertFails(setDoc(doc(owner, 'meetings/short'), draft))
+  for (const changes of [
+    { title: '' },
+    { title: ' 공백 ' },
+    { title: '가'.repeat(61) },
+    { start: '2026-12-31' },
+    { start: '2027-02-29' },
+    { start: '2028-03-03' },
+    { end: '2028-02-30' },
+    { end: '2100-01-01' },
+    { confirmed: '2028-01-01' },
+    { createdAt: new Date(0) },
+    { extra: true },
+  ]) {
+    await assertFails(setDoc(ref, { ...draft, ...changes }))
+  }
+  await assertSucceeds(setDoc(ref, draft))
+  await assertSucceeds(getDoc(other))
+  await assertSucceeds(getDocs(query(collection(db, 'meetings'), orderBy('createdAt', 'desc'))))
+  await assertFails(updateDoc(other, { confirmed: draft.start }))
+  for (const changes of [
+    { title: '임의 변경' },
+    { start: '2027-12-29' },
+    { end: '2028-03-03' },
+    { createdAt: new Date(0) },
+    { confirmed: '2027-12-29' },
+    { confirmed: '2028-02-30' },
+    { confirmed: '2028-03-03' },
+  ]) {
+    await assertFails(updateDoc(ref, changes))
+  }
+  for (const confirmed of [draft.start, '2028-02-29', draft.end, null]) {
+    await assertSucceeds(updateDoc(ref, { confirmed }))
+  }
+  await assertFails(deleteDoc(ref))
+})
+
+test('meeting responses enforce calendar boundaries, including leap days and year rollover', async () => {
+  await setUpGroup()
+  const db = member.firestore()
+  const ref = doc(collection(admin.firestore(), 'meetings'))
+  await setDoc(ref, meeting('2027-12-30', '2028-03-02'))
+  const responses = collection(db, ref.path, 'responses')
+  const save = (month, days) => setDoc(doc(responses, 'friend_' + month), { uid: 'friend', month, days })
+  await assertSucceeds(save('2027-12', { 30: '여행', 31: '행사' }))
+  await assertFails(save('2027-12', { 29: '기간 이전' }))
+  await assertFails(save('2027-11', {}))
+  await assertFails(save('2027-13', {}))
+  const days = Object.fromEntries(
+    Array.from({ length: 31 }, (_, i) => [String(i + 1).padStart(2, '0'), '일정']),
+  )
+  await assertSucceeds(save('2028-01', days))
+  await assertSucceeds(save('2028-02', { 29: '윤일' }))
+  await assertFails(save('2028-02', { 30: '잘못된 날짜' }))
+  await assertSucceeds(save('2028-03', { '01': '출근', '02': '개학' }))
+  await assertFails(save('2028-03', { '03': '기간 이후' }))
+  await assertFails(save('2028-04', {}))
+  await assertSucceeds(save('2028-03', {}))
+  const list = await assertSucceeds(getDocs(query(responses, where('month', '==', '2028-03'))))
+  assert.equal(list.size, 1)
+  assert.deepEqual(list.docs[0].data().days, {})
+})
+
+test('cross-month responses save atomically and reject the entire batch on a single invalid day', async () => {
+  await setUpGroup()
+  const ref = doc(collection(admin.firestore(), 'meetings'))
+  await setDoc(ref, meeting('2027-07-28', '2027-08-03'))
+  const db = member.firestore()
+  const responses = collection(db, ref.path, 'responses')
+  const save = (day) => {
+    const batch = writeBatch(db)
+    batch.set(doc(responses, 'friend_2027-07'), { uid: 'friend', month: '2027-07', days: {} })
+    batch.set(doc(responses, 'friend_2027-08'), {
+      uid: 'friend',
+      month: '2027-08',
+      days: { [day]: '학교 행사' },
+    })
+    return batch.commit()
+  }
+  await assertFails(save('04'))
+  assert.equal((await getDocs(responses)).size, 0)
+  await assertSucceeds(save('03'))
+  assert.equal((await getDocs(responses)).size, 2)
+})
+
+test('a one-day meeting accepts only the matching day and the authenticated member’s own identity', async () => {
+  await setUpGroup()
+  const ref = doc(collection(admin.firestore(), 'meetings'))
+  await setDoc(ref, meeting('2027-08-09', '2027-08-09'))
+  const path = ref.path + '/responses/friend_2027-08'
+  const db = member.firestore()
+  const response = doc(db, path)
+  const own = { uid: 'friend', month: '2027-08', days: { '09': '여행' } }
+  await assertSucceeds(setDoc(response, own))
+  await assertSucceeds(getDocs(collection(admin.firestore(), ref.path, 'responses')))
+  await assertFails(setDoc(doc(admin.firestore(), path), own))
+  await assertFails(setDoc(doc(db, ref.path, 'responses/leader_2027-08'), own))
+  for (const patch of [
+    { days: { '08': '전날' } },
+    { days: { 10: '다음 날' } },
+    { days: { '09': ' ' } },
+    { days: { '09': '가'.repeat(101) } },
+    { days: { '09': 1 } },
+    { uid: 'leader' },
+    { month: '2027-09' },
+    { extra: true },
+  ]) {
+    await assertFails(updateDoc(response, patch))
+  }
+  await assertSucceeds(updateDoc(response, { days: {} }))
+  await assertFails(deleteDoc(response))
+  const missing = doc(collection(db, 'meetings'))
+  await assertFails(setDoc(doc(missing, 'responses/friend_2027-08'), own))
+  await assertFails(getDocs(collection(missing, 'responses')))
+  for (const context of [env.unauthenticatedContext(), guest]) {
+    const outsider = context.firestore()
+    await assertFails(getDocs(collection(outsider, 'meetings')))
+    await assertFails(getDoc(doc(outsider, ref.path)))
+    await assertFails(getDoc(doc(outsider, path)))
+    await assertFails(getDocs(collection(outsider, ref.path, 'responses')))
+    await assertFails(
+      setDoc(doc(outsider, ref.path, 'responses/guest_2027-08'), { ...own, uid: 'guest' }),
+    )
+  }
 })
 
 test('only the admin can confirm a date in the same month or record and clear a decision', async () => {

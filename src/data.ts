@@ -17,18 +17,20 @@ import {
 } from 'firebase/firestore'
 import { auth, db } from './firebase'
 import {
-  checkDate,
   packDays,
   validName,
   type Access,
   type JoinRequest,
+  type Meeting,
+  type MeetingDraft,
   type MeetingTopic,
   type Member,
-  type MonthData,
+  type MeetingData,
   type Response,
 } from './model'
+import { firstMeeting, inMeeting, meetingMonths, validateMeeting } from './schedule'
 
-export type { Access, JoinRequest, MeetingTopic, Member, MonthData, Response }
+export type { Access, JoinRequest, Meeting, MeetingDraft, MeetingTopic, Member, MeetingData, Response }
 export { validName }
 
 type OnError = (error: Error) => void
@@ -166,32 +168,88 @@ export async function deny(uid: string) {
   await deleteDoc(doc(db, 'requests', uid))
 }
 
-export function watchMonth(month: string, cb: (data: MonthData) => void, error: OnError) {
+export function watchMeetings(cb: (meetings: Meeting[]) => void, error: OnError) {
+  return onSnapshot(
+    query(collection(db, 'meetings'), orderBy('createdAt', 'desc')),
+    { includeMetadataChanges: true },
+    (snapshot) => {
+      if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return
+      const meetings = snapshot.docs.map((item) => {
+        const { title, start, end } = item.data()
+        return { id: item.id, title, start, end }
+      })
+      cb([...meetings, firstMeeting])
+    },
+    error,
+  )
+}
+
+export async function createMeeting(draft: MeetingDraft): Promise<string> {
+  validateMeeting(draft)
+  const ref = await addDoc(collection(db, 'meetings'), {
+    title: draft.title.trim(),
+    start: draft.start,
+    end: draft.end,
+    confirmed: null,
+    createdAt: serverTimestamp(),
+  })
+  return ref.id
+}
+
+// Keep the January 2027 responses and confirmation in their original documents.
+function meetingRef(meeting: Meeting) {
+  if (meeting.id === firstMeeting.id) return doc(db, 'months', firstMeeting.id)
+  return doc(db, 'meetings', meeting.id)
+}
+
+export function watchMeeting(meeting: Meeting, cb: (data: MeetingData) => void, error: OnError) {
+  const ref = meetingRef(meeting)
+  const legacy = meeting.id === firstMeeting.id
+  const months = new Set(meetingMonths(meeting))
   let responses: Response[] | undefined
   let confirmed: string | null | undefined
   const emit = () => {
     if (responses && confirmed !== undefined) cb({ responses, confirmed })
   }
   const offResponses = onSnapshot(
-    collection(db, 'months', month, 'responses'),
+    collection(ref, 'responses'),
+    { includeMetadataChanges: true },
     (snapshot) => {
-      responses = snapshot.docs.map((d) => ({
-        uid: d.id,
-        blocked: Object.fromEntries(
-          Object.entries(d.get('days') as Record<string, string>).map(([day, text]) => [
-            month + '-' + day,
-            text,
-          ]),
-        ),
-      }))
+      // A partial local cache must never initialize an editor as "no reply".
+      if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return
+      const replies = new Map<string, Map<string, Record<string, string>>>()
+      for (const item of snapshot.docs) {
+        const uid = legacy ? item.id : item.get('uid')
+        const month = legacy ? firstMeeting.id : item.get('month')
+        if (!months.has(month) || (!legacy && item.id !== `${uid}_${month}`)) continue
+        const byMonth = replies.get(uid) ?? new Map()
+        byMonth.set(month, item.get('days'))
+        replies.set(uid, byMonth)
+      }
+      responses = []
+      for (const [uid, byMonth] of replies) {
+        // An empty map means "available". A missing month is an incomplete reply.
+        if (byMonth.size !== months.size) continue
+        const blocked: Response['blocked'] = {}
+        for (const [month, days] of byMonth) {
+          for (const [day, reason] of Object.entries(days)) {
+            const date = `${month}-${day}`
+            if (inMeeting(meeting, date)) blocked[date] = reason
+          }
+        }
+        responses.push({ uid, blocked })
+      }
       emit()
     },
     error,
   )
   const offDate = onSnapshot(
-    doc(db, 'months', month),
+    ref,
+    { includeMetadataChanges: true },
     (snapshot) => {
-      confirmed = snapshot.get('confirmed') ?? null
+      if (snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) return
+      const date = snapshot.get('confirmed')
+      confirmed = date && inMeeting(meeting, date) ? date : null
       emit()
     },
     error,
@@ -202,14 +260,30 @@ export function watchMonth(month: string, cb: (data: MonthData) => void, error: 
   }
 }
 
-export async function saveResponse(month: string, blocked: Response['blocked']) {
-  const ref = doc(db, 'months', month, 'responses', currentUser().uid)
-  await setDoc(ref, { days: packDays(month, blocked) })
+export async function saveResponse(meeting: Meeting, blocked: Response['blocked']) {
+  const { uid } = currentUser()
+  const ref = meetingRef(meeting)
+  const legacy = meeting.id === firstMeeting.id
+  const byMonth = new Map<string, Response['blocked']>(meetingMonths(meeting).map((month) => [month, {}]))
+  for (const [date, reason] of Object.entries(blocked)) {
+    const entries = byMonth.get(date.slice(0, 7))
+    if (!entries || !inMeeting(meeting, date)) throw new Error('조율 기간 안의 날짜만 선택 가능')
+    entries[date] = reason
+  }
+  const batch = writeBatch(db)
+  for (const [month, entries] of byMonth) {
+    const days = packDays(month, entries)
+    const response = doc(ref, 'responses', legacy ? uid : `${uid}_${month}`)
+    batch.set(response, legacy ? { days } : { uid, month, days })
+  }
+  await batch.commit()
 }
 
-export async function confirmDate(month: string, date: string | null) {
-  if (date !== null) checkDate(month, date)
-  await setDoc(doc(db, 'months', month), { confirmed: date })
+export async function confirmDate(meeting: Meeting, date: string | null) {
+  if (date !== null && !inMeeting(meeting, date)) throw new Error('조율 기간 안의 날짜만 확정 가능')
+  const ref = meetingRef(meeting)
+  if (meeting.id === firstMeeting.id) await setDoc(ref, { confirmed: date })
+  else await updateDoc(ref, { confirmed: date })
 }
 
 export function watchTopics(next: (topics: MeetingTopic[]) => void, error: OnError) {

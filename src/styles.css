@@ -677,6 +677,77 @@ dialog::backdrop {
 .glance {
   padding: 22px 24px 0;
 }
+.meeting-header > .between {
+  min-height: 40px;
+}
+.meeting-header > .between > :last-child {
+  flex-shrink: 0;
+}
+.meeting-header > b {
+  display: block;
+  margin-top: 10px;
+}
+.meeting-header > p {
+  font-size: 15px;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.meeting-name {
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  max-width: 100%;
+  min-width: 0;
+}
+.meeting-name svg {
+  color: var(--accent);
+}
+.meeting-name select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  font: inherit;
+  cursor: pointer;
+  opacity: 0;
+}
+.meeting-name:has(select:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+.meeting-period {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.meeting-period legend {
+  font-size: 15px;
+  font-weight: 650;
+  padding: 0;
+}
+.meeting-period > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.meeting-period label {
+  color: var(--muted);
+  font-size: 14px;
+  min-width: 0;
+}
+.meeting-period input[type='date'] {
+  color: var(--ink);
+  min-height: 46px;
+  padding-inline: 9px;
+}
+.meeting-period .error {
+  margin-top: 8px;
+}
 .month-head {
   margin-bottom: 12px;
 }
@@ -745,6 +816,12 @@ dialog::backdrop {
 .large .day {
   height: 68px;
   border: 1px solid var(--line);
+}
+.day.outside {
+  background: var(--paper);
+  border-color: transparent;
+  color: var(--muted);
+  opacity: 0.65;
 }
 .day small {
   font-size: 12px;
@@ -847,7 +924,8 @@ dialog::backdrop {
   margin-bottom: 14px;
 }
 .date-list button {
-  width: 43px;
+  min-width: 43px;
+  padding-inline: 7px;
   height: 38px;
   border-radius: 8px;
   color: var(--accent-strong);
@@ -920,7 +998,7 @@ dialog::backdrop {
   .icon-btn:hover:not(:disabled) {
     background: var(--accent-soft);
   }
-  .day:hover:not(.fixed, .off, .selected) {
+  .day:hover:not(.fixed, .off, .selected, :disabled) {
     background: #d6e8ff;
     color: var(--accent-strong);
   }
@@ -1062,6 +1140,12 @@ dialog::backdrop {
   }
 }
 @media (max-width: 540px) {
+  .meeting-name h1 {
+    font-size: 21px;
+  }
+  .meeting-header > p {
+    font-size: 14px;
+  }
   .shell {
     width: calc(100% - 32px);
   }

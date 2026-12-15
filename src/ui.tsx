@@ -1,14 +1,14 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { JoinRequest, Member, MonthData, MeetingTopic } from './data'
+import type { JoinRequest, Member, Meeting, MeetingData, MeetingTopic } from './data'
 import { Icon } from './icons'
 
 type Session = {
   me: Member | null
   members: Member[]
   requests: JoinRequest[]
-  data: MonthData | null
-  month: string
-  setMonth: (m: string) => void
+  data: MeetingData | null
+  meeting: Meeting
+  meetings: Meeting[]
   decisions: Record<string, string>
   topics: MeetingTopic[]
   notify: (text: string) => void

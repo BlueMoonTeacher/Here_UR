@@ -9,16 +9,19 @@ import {
   watchAuth,
   watchDecisions,
   watchMembers,
-  watchMonth,
+  watchMeeting,
+  watchMeetings,
   watchRequests,
   watchTopics,
   type MeetingTopic,
   type Access,
   type JoinRequest,
   type Member,
-  type MonthData,
+  type Meeting,
+  type MeetingData,
 } from './data'
-import { dateText, monthText, startMonth } from './schedule'
+import { dateText, firstMeeting } from './schedule'
+import { periodText } from './MeetingHeader'
 import { Avatar, errorMessage, Gate, go, GoogleButton, SessionContext, share, useGroup } from './ui'
 import Agenda, { AgendaPreview, Dues } from './Agenda'
 import Schedule, { Calendar, EditButton } from './CalendarPage'
@@ -73,10 +76,7 @@ function Navigation({ page }: { page: string }) {
 }
 
 function Home() {
-  const { me, data, month, notify } = useGroup()
-  const mon = Number(month.slice(5))
-  const season =
-    mon === 1 || mon === 2 || mon === 12 ? '겨울방학' : mon === 7 || mon === 8 ? '여름방학' : mon + '월'
+  const { me, data, meeting, notify } = useGroup()
   return (
     <div className="columns home">
       <div className="home-left">
@@ -108,9 +108,7 @@ function Home() {
           />
           <div className="post-body">
             <div className="row wrap">
-              <h1>
-                {month.slice(0, 4)} {season} 모임
-              </h1>
+              <h1>{meeting.title}</h1>
               <span className="tag">
                 {data?.confirmed ? '일정 확정' : me && data ? '조율 중' : '일정 조율'}
               </span>
@@ -118,7 +116,7 @@ function Home() {
             <p>
               {data?.confirmed
                 ? dateText(data.confirmed) + ' 모임 확정'
-                : mon + '월 불참 일정 입력 · 최다 참석 가능일 추천'}
+                : '조율 기간 · ' + periodText(meeting)}
             </p>
             <EditButton />
           </div>
@@ -127,7 +125,7 @@ function Home() {
       </div>
       <div className="home-right">
         <aside className="panel pad glance">
-          <Calendar mini choose={(date) => go('schedule/' + date)} />
+          <Calendar key={meeting.id} mini choose={(date) => go('schedule/' + date + '/' + meeting.id)} />
           <a className="between calendar-link" href="#schedule">
             {data?.confirmed
               ? dateText(data.confirmed) + ' 확정'
@@ -145,7 +143,7 @@ function Home() {
 
 function App() {
   const [hash, setHash] = useState(location.hash)
-  const [route, sub] = hash.slice(1).split('/')
+  const [route, sub, meetingId] = hash.slice(1).split('/')
   const page = sections.find((s) => s.path === route)?.path || 'home'
   const [uid, setUid] = useState<string | null>()
   const [access, setAccess] = useState<Access | null>(null)
@@ -153,8 +151,8 @@ function App() {
   const [join, setJoin] = useState(false)
   const [members, setMembers] = useState<Member[]>([])
   const [requests, setRequests] = useState<JoinRequest[]>([])
-  const [month, changeMonth] = useState(startMonth)
-  const [data, setData] = useState<MonthData | null>(null)
+  const [meetings, setMeetings] = useState<Meeting[]>([])
+  const [loaded, setLoaded] = useState<{ id: string; data: MeetingData } | null>(null)
   const [decisions, setDecisions] = useState<Record<string, string>>({})
   const [topics, setTopics] = useState<MeetingTopic[]>([])
   const [message, setMessage] = useState('')
@@ -162,11 +160,12 @@ function App() {
   const me = access?.member ?? null
   const ready = uid !== undefined && (!uid || access !== null)
   const report = useCallback((e: Error) => setFailure(errorMessage(e)), [])
-  function setMonth(next: string) {
-    if (next === month) return
-    setData(null)
-    changeMonth(next)
-  }
+  // Pin explicit links (especially an open editor) to the original meeting.
+  // Home and the main schedule tab open the latest registration.
+  const requested = page === 'schedule' && meetingId
+  const selected = requested ? meetings.find((m) => m.id === requested) : meetings[0]
+  const meeting = (me && selected) || firstMeeting
+  const data = me && loaded?.id === meeting.id ? loaded.data : null
   useEffect(() => {
     function routeChange(event: HashChangeEvent) {
       const previous = new URL(event.oldURL).hash
@@ -181,8 +180,8 @@ function App() {
     document.title =
       page === 'home'
         ? 'Here UR · 부산교대 유아과 13학번'
-        : (sections.find((s) => s.path === page)?.title ?? monthText(month)) + ' · Here UR'
-  }, [page, month])
+        : sections.find((s) => s.path === page)!.title + ' · Here UR'
+  }, [page])
   useEffect(() => {
     if (!message) return
     const timer = setTimeout(() => setMessage(''), 3200)
@@ -197,7 +196,8 @@ function App() {
         setDecisions({})
         setTopics([])
         setRequests([])
-        setData(null)
+        setMeetings([])
+        setLoaded(null)
         setUid(user?.uid ?? null)
         setJoin(!!user)
       }),
@@ -211,19 +211,31 @@ function App() {
   useEffect(() => {
     if (!active) return
     const stopMembers = watchMembers(setMembers, report)
+    const stopMeetings = watchMeetings(setMeetings, report)
     const stopDecisions = watchDecisions(setDecisions, report)
     const stopTopics = watchTopics(setTopics, report)
     const stopRequests = admin ? watchRequests(setRequests, report) : undefined
     return () => {
       stopMembers()
+      stopMeetings()
       stopDecisions()
       stopTopics()
       stopRequests?.()
     }
   }, [active, admin, report])
+  const { id, start, end, title } = meeting
+  const subscribed = !!active && !!selected
   useEffect(() => {
-    if (active) return watchMonth(month, setData, report)
-  }, [active, month, report])
+    // Resolve pre-login and old editor links once, before a new registration
+    // can change which meeting the submitted answers belong to.
+    if (subscribed && page === 'schedule' && sub === 'edit' && !meetingId) {
+      location.replace('#schedule/edit/' + id)
+    }
+  }, [subscribed, page, sub, meetingId, id])
+  useEffect(() => {
+    if (!subscribed) return
+    return watchMeeting({ id, start, end, title }, (data) => setLoaded({ id, data }), report)
+  }, [active, subscribed, id, start, end, title, report])
 
   async function enter() {
     if (uid) {
@@ -248,8 +260,8 @@ function App() {
         data,
         decisions,
         topics,
-        month,
-        setMonth,
+        meeting,
+        meetings,
         notify: setMessage,
         enter,
         pending: !!uid,
@@ -272,10 +284,19 @@ function App() {
             </div>
           </div>
         )}
-        {page === 'home' ? (
+        {me && !meetings.length && (page === 'home' || page === 'schedule') ? (
+          <p role="status">모임 불러오는 중</p>
+        ) : page === 'home' ? (
           <Home />
+        ) : me && requested && !selected ? (
+          <div className="panel pad stack">
+            <h1>등록되지 않은 모임</h1>
+            <a className="link" href="#schedule">
+              일정 조율로 이동
+            </a>
+          </div>
         ) : page === 'schedule' ? (
-          <Schedule key={month + sub} action={sub} />
+          <Schedule action={sub} />
         ) : page === 'rules' ? (
           <Agenda topic={sub} />
         ) : page === 'members' ? (

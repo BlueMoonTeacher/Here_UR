@@ -16,13 +16,22 @@ export interface Access {
   request: JoinRequest | null
 }
 
+export interface Meeting {
+  id: string
+  title: string
+  start: string
+  end: string
+}
+
+export type MeetingDraft = Omit<Meeting, 'id'>
+
 export interface Response {
   uid: string
-  /** Only blocked dates appear. An empty record means the whole month is free. */
+  /** Only blocked dates appear. An empty record means the whole meeting period is free. */
   blocked: Record<string, string>
 }
 
-export interface MonthData {
+export interface MeetingData {
   responses: Response[]
   confirmed: string | null
 }
