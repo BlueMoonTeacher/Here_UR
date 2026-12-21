@@ -33,9 +33,10 @@ async function checkFavicons(page) {
   }
 }
 
-async function checkInstallFlow(page) {
-  // A real Chrome event can arrive between a simulated request and its click.
-  await page.evaluate(() => {
+async function isolateInstallPrompt(page) {
+  // Register first on the recovered page. Chrome can deliver a trusted event
+  // on window between a simulated request and its click, replacing the mock.
+  await page.addInitScript(() => {
     window.addEventListener(
       'beforeinstallprompt',
       (event) => {
@@ -47,6 +48,9 @@ async function checkInstallFlow(page) {
       { capture: true },
     )
   })
+}
+
+async function checkInstallFlow(page) {
   const button = page.getByRole('button', { name: '앱 설치', exact: true })
   for (const outcome of ['dismissed', 'accepted']) {
     await page.evaluate((outcome) => {
@@ -125,6 +129,7 @@ async function main() {
     assert.equal(auth.fromServiceWorker(), false, 'worker intercepted Firebase Auth')
     await probe.close()
 
+    await isolateInstallPrompt(page)
     await ctx.setOffline(true)
     const offline = await page.goto(origin + '/?offline-test')
     assert.ok(offline.fromServiceWorker())
