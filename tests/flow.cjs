@@ -55,6 +55,16 @@ async function emulatorDoc(path, fields) {
   return resp.json()
 }
 
+async function checkStay(p, section, checkIn, checkOut) {
+  const notice = p.locator(section + ' .stay-dates')
+  await notice.locator('time[datetime="' + checkIn + '"]').waitFor()
+  assert.deepEqual(await notice.locator('time').evaluateAll((nodes) => nodes.map((node) => node.dateTime)), [
+    checkIn,
+    checkOut,
+  ])
+  assert.match(await notice.innerText(), /체크인[\s\S]*체크아웃/)
+}
+
 async function meetingFlow(a, b) {
   const responses = 'months/2027-01/responses'
   const original = await emulatorDoc(responses)
@@ -102,7 +112,11 @@ async function meetingFlow(a, b) {
   await a.locator('.reason').getByText('여름 연수').waitFor()
   await a.locator('.large .day').nth(17).click()
   await a.getByText('이날로 확정').click()
-  await b.locator('.recommendation').getByText('8월 18일 (수) 모임 확정').waitFor()
+  await checkStay(b, '.calendar-pane', '2027-08-18', '2027-08-19')
+  // Checkout is visible but never expands the owner's voting window.
+  assert.equal(await b.locator('.stay-notice button').count(), 1)
+  assert.equal(await b.locator('.large .day.checkout:disabled:not([data-heat])').count(), 1)
+  assert.equal(await b.locator('.large .day:enabled').count(), 9)
   await shot(b, 'summer-schedule')
   await b.getByText('내 일정 수정').click()
   await b.locator('.period input').waitFor()
@@ -137,7 +151,7 @@ async function meetingFlow(a, b) {
   await a.getByText('응답 2명 중', { exact: false }).waitFor()
   await a.locator('.large .day').nth(4).click()
   await a.locator('.reason').getByText('가족 여행').waitFor()
-  await a.locator('.recommendation').getByText('1월 9일 (토) 모임 확정').waitFor()
+  await checkStay(a, '.calendar-pane', '2027-01-09', '2027-01-10')
   await shot(a, 'meeting-picker')
   await a.goto(url + '#schedule/2027-08-17/2027-01')
   await a.locator('.attendance h2').getByText('1월 9일 (토)').waitFor()
@@ -265,6 +279,58 @@ async function heatFlow(a, b) {
   console.log('Attendance colors: 2 and 8 replies, fixed date, editor, desktop, mobile and home: OK')
 }
 
+async function stayFlow(a, b) {
+  // Use the latest emulator-only meeting from heatFlow. Keep the original January record untouched.
+  page = b
+  await b.setViewportSize({ width: 390, height: 960 })
+  await b.locator('nav a[href="#home"]').click()
+  await checkStay(b, '.calendar-link', '2027-01-09', '2027-01-10')
+  await a.locator('.calendar-link').click()
+  await a.locator('.large .day').nth(20).click()
+  const [dialog] = await Promise.all([
+    a.waitForEvent('dialog'),
+    a.getByText('이날로 변경', { exact: true }).click(),
+  ])
+  assert.match(dialog.message(), /21일[\s\S]*22일/)
+  await checkStay(b, '.post-body', '2027-01-21', '2027-01-22')
+  await checkStay(b, '.calendar-link', '2027-01-21', '2027-01-22')
+  assert.equal(await b.locator('.mini .day.checkout[data-heat]').count(), 1)
+  for (const width of [320, 360, 390]) {
+    await b.setViewportSize({ width, height: 960 })
+    assert(
+      await b
+        .locator('.stay-dates')
+        .evaluateAll(
+          (notices) =>
+            notices.every((el) => el.scrollWidth <= el.clientWidth) &&
+            document.documentElement.scrollWidth <= innerWidth,
+        ),
+    )
+  }
+  await b.mouse.move(1, 1)
+  await b.locator('.glance').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await b.locator('.glance').screenshot({ path: '.checks/stay-preview.png', animations: 'disabled' })
+  await b.locator('.calendar-link').click()
+  await checkStay(b, '.calendar-pane', '2027-01-21', '2027-01-22')
+  assert.match(await b.locator('.large .day.fixed').innerText(), /^21\b/)
+  assert.match(await b.locator('.large .day.checkout[data-heat]').innerText(), /^22\b/)
+  await b.mouse.move(1, 1)
+  await b.locator('.calendar-pane').evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await b.locator('.calendar-pane').screenshot({ path: '.checks/stay-schedule.png', animations: 'disabled' })
+  await b.locator('.stay-notice button').last().click()
+  await b.locator('.large .day.checkout.selected').waitFor()
+  await b.locator('.stay-notice button').first().click()
+  await b.locator('.large .day.fixed.selected').waitFor()
+  await a.getByText('확정 취소', { exact: true }).click()
+  await b.locator('.calendar-pane .stay-dates').waitFor({ state: 'detached' })
+  assert.equal(await b.locator('.large .day.fixed, .large .day.checkout').count(), 0)
+  assert.equal(await b.locator('.large .day[data-heat]').count(), 31)
+  await a.locator('nav a[href="#home"]').click()
+  await a.locator('.calendar-link').waitFor()
+  assert.equal(await a.locator('.stay-dates').count(), 0)
+  console.log('Overnight stay, realtime check-in and checkout change, cancellation: OK')
+}
+
 async function main() {
   assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, '127.0.0.1:9198')
   assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8188')
@@ -351,7 +417,7 @@ async function main() {
   await a.getByText('응답 2명 중', { exact: false }).waitFor()
   await a.locator('.large button.day').nth(8).click()
   await a.getByText('이날로 확정').click()
-  await b.locator('.recommendation').getByText('1월 9일 (토) 모임 확정').waitFor()
+  await checkStay(b, '.calendar-pane', '2027-01-09', '2027-01-10')
   await shot(a, 'schedule')
   console.log('Save, rank, confirm and realtime blocked reasons: OK')
   await meetingFlow(a, b)
@@ -438,6 +504,7 @@ async function main() {
   assert.equal(await a.locator('.byline img').count(), 0)
   await shot(a, 'member-home')
   await heatFlow(a, b)
+  await stayFlow(a, b)
   await a.locator('.byline a').click()
   await a.getByText('로그아웃').click()
   await a.locator('header button.google').waitFor()

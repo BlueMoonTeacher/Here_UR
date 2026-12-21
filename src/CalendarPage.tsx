@@ -3,6 +3,7 @@ import { confirmDate, saveResponse, type Response } from './data'
 import { Icon } from './icons'
 import { MeetingHeader } from './MeetingHeader'
 import {
+  checkoutDate,
   days,
   dayReasons,
   periodDays,
@@ -19,6 +20,37 @@ import {
   weekday,
 } from './schedule'
 import { Avatar, Gate, go, useAction, useGroup } from './ui'
+
+export function StayDates({ checkIn, choose }: { checkIn: string; choose?: (day: string) => void }) {
+  const { meeting } = useGroup()
+  const checkOut = checkoutDate(checkIn)
+  const crossesYear = checkIn.slice(0, 4) !== checkOut.slice(0, 4)
+  function endpoint(date: string, label: string) {
+    const content = (
+      <>
+        <time dateTime={date} title={dateText(date)}>
+          {crossesYear && <span>{date.slice(0, 4)}년</span>}
+          {shortDate(date)}
+        </time>
+        <small>{label}</small>
+      </>
+    )
+    return choose && date <= meeting.end ? (
+      <button type="button" className="stay-day" onClick={() => choose(date)}>
+        {content}
+      </button>
+    ) : (
+      <span className="stay-day">{content}</span>
+    )
+  }
+  return (
+    <span className="stay-dates">
+      {endpoint(checkIn, '체크인')}
+      <span className="stay-length">1박 2일</span>
+      {endpoint(checkOut, '체크아웃')}
+    </span>
+  )
+}
 
 export function Calendar({
   mini = false,
@@ -49,6 +81,7 @@ export function Calendar({
       choose(recommended.find((d) => d.startsWith(next)) ?? dates.find((d) => d.date.startsWith(next))!.date)
   }
   const counts = !blocked && !!data?.responses.length
+  const checkOut = data?.confirmed && checkoutDate(data.confirmed)
   return (
     <>
       <div className="between month-head">
@@ -86,23 +119,26 @@ export function Calendar({
           const dow = weekday(date)
           const position = i === 0 ? { gridColumnStart: dow + 1 } : undefined
           const entry = dates.find((d) => d.date === date)
+          const leaving = date === checkOut
+          const fixed = data?.confirmed === date
+          const role = fixed ? '체크인' : leaving ? '체크아웃' : ''
           if (!entry)
             return (
               <button
                 key={date}
-                className="day outside"
+                className={'day outside' + (leaving ? ' checkout' : '')}
                 type="button"
                 disabled
                 style={position}
-                aria-label={shortDate(date) + ', 조율 기간 외'}
+                aria-label={shortDate(date) + (leaving ? ', 체크아웃' : '') + ', 조율 기간 외'}
               >
                 {i + 1}
+                {leaving && <small>{mini ? <Icon name="check" size={11} /> : role}</small>}
               </button>
             )
           const { count } = entry
           const off = blocked && Object.hasOwn(blocked, date)
           const top = !blocked && recommended.includes(date)
-          const fixed = data?.confirmed === date
           const heat = counts && !fixed && date >= from ? heatStep(count, best) : undefined
           return (
             <button
@@ -115,6 +151,7 @@ export function Calendar({
                 off ? 'off' : '',
                 top ? 'best' : '',
                 fixed ? 'fixed' : '',
+                leaving ? 'checkout' : '',
                 date === selected ? 'selected' : '',
               ].join(' ')}
               data-heat={heat}
@@ -125,7 +162,7 @@ export function Calendar({
                 (off ? ', 불참' : '') +
                 (counts ? ', ' + count + '명 가능' : '') +
                 (top ? ', 최다 참석' : '') +
-                (fixed ? ', 확정' : '')
+                (role ? ', ' + role + ' 확정' : '')
               }
               style={position}
             >
@@ -133,9 +170,9 @@ export function Calendar({
               {blocked && date === selected ? (
                 <small>시작</small>
               ) : off ? (
-                <small>불참{fixed && <Icon name="check" size={10} />}</small>
-              ) : fixed ? (
-                <small>{mini ? <Icon name="check" size={11} /> : '확정'}</small>
+                <small>불참{role && <Icon name="check" size={10} />}</small>
+              ) : role ? (
+                <small>{mini ? <Icon name="check" size={11} /> : role}</small>
               ) : counts && !mini ? (
                 <small>{count}명</small>
               ) : null}
@@ -143,7 +180,7 @@ export function Calendar({
           )
         })}
       </div>
-      {counts && (
+      {data && !blocked && (counts || data.confirmed) && (
         <div className="legend">
           {best > 0 && (
             <span className="availability-scale">
@@ -353,13 +390,14 @@ function Attendance({ date }: { date: string }) {
   const { run, waiting, error } = useAction()
   if (!data) return null
   const fixed = data.confirmed === date
+  const leaving = data.confirmed && checkoutDate(data.confirmed) === date
   const list = members.map((m) => ({ m, reply: data.responses.find((r) => r.uid === m.uid) }))
   const possible = data.responses.filter((r) => !(date in r.blocked)).length
   return (
     <section id="attendance" tabIndex={-1} className="panel pad attendance">
       <div className="between">
         <h2>{shortDate(date)}</h2>
-        <span className="tag">{fixed ? '모임 확정' : possible + '명 가능'}</span>
+        <span className="tag">{fixed ? '체크인' : leaving ? '체크아웃' : possible + '명 가능'}</span>
       </div>
       {list.map(({ m, reply }) => (
         <div className="listing" key={m.uid}>
@@ -386,10 +424,9 @@ function Attendance({ date }: { date: string }) {
           disabled={waiting}
           onClick={() =>
             run(async () => {
-              const prompt = fixed
-                ? '모임 날짜 확정 취소'
-                : dateText(date) + (data.confirmed ? '로 모임 날짜 변경' : ' 모임 확정')
-              if (!confirm(prompt)) return
+              const action = fixed ? '확정 취소' : data.confirmed ? '날짜 변경' : '확정'
+              const dates = '체크인  ' + dateText(date) + '\n체크아웃  ' + dateText(checkoutDate(date))
+              if (!confirm('1박 2일 모임 ' + action + '\n\n' + dates)) return
               await confirmDate(meeting, fixed ? null : date)
               notify(fixed ? '확정 취소 완료' : '모임 날짜 확정 완료')
             })
@@ -440,6 +477,11 @@ function Overview({ action }: { action?: string }) {
     <div className="columns">
       <div className="stack">
         <section className="panel pad calendar-pane">
+          {data?.confirmed && (
+            <div className="stay-notice">
+              <StayDates checkIn={data.confirmed} choose={setPicked} />
+            </div>
+          )}
           <Calendar choose={setPicked} selected={focus} />
           {!me && <p className="small muted">{dateText(focus)} · 가입 승인 후 참석 현황 확인 가능</p>}
           {me && (
@@ -463,11 +505,6 @@ function Overview({ action }: { action?: string }) {
       {me ? (
         <aside className="stack">
           <section className="panel pad recommendation">
-            {data?.confirmed && (
-              <button className="link" onClick={() => setPicked(data.confirmed!)}>
-                {shortDate(data.confirmed)} 모임 확정
-              </button>
-            )}
             <h2>최다 참석 가능일</h2>
             {recommended.length ? (
               <>

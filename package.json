@@ -11,8 +11,8 @@
     "preview": "vite preview",
     "test": "node --experimental-strip-types --test tests/schedule.test.mjs",
     "test:pwa": "npm run build && node tests/pwa.cjs",
-    "test:rules": "npx -y firebase-tools@latest emulators:exec --only firestore,storage --project demo-here-ur \"node --test tests/rules.test.mjs\"",
-    "test:e2e": "node --use-system-ca scripts/config.mjs && npx -y firebase-tools@latest emulators:exec --only auth,firestore,storage --project demo-here-ur \"node tests/flow.cjs\""
+    "test:rules": "npx -y firebase-tools@15.40.0 emulators:exec --only firestore,storage --project demo-here-ur \"node --test tests/rules.test.mjs\"",
+    "test:e2e": "node --use-system-ca scripts/config.mjs && npx -y firebase-tools@15.40.0 emulators:exec --only auth,firestore,storage --project demo-here-ur \"node tests/flow.cjs\""
   },
   "dependencies": {
     "@fontsource/pacifico": "^5.3.1",

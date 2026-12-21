@@ -26,6 +26,13 @@ export function monthDates(month: string) {
 
 // Dates are Korean calendar days. Use UTC midnight only for day-to-day arithmetic.
 const oneDay = 86_400_000
+
+// The stored confirmation is the check-in day. Checkout can fall outside
+// the voting period, including on the first day of the next month or year.
+export function checkoutDate(checkIn: string) {
+  return new Date(Date.parse(checkIn) + oneDay).toISOString().slice(0, 10)
+}
+
 function validDay(date: string) {
   if (!/^20\d{2}-\d{2}-\d{2}$/.test(date) || date < firstMeeting.start) return false
   const time = Date.parse(date)

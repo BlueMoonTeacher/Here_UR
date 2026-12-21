@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  checkoutDate,
   firstMeeting,
   inMeeting,
   meetingMonths,
@@ -15,6 +16,15 @@ import {
   dayReasons,
 } from '../src/schedule.ts'
 import { packDays, validName } from '../src/model.ts'
+
+test('checkout is the next calendar day, including after month, leap-day and year boundaries', () => {
+  assert.equal(checkoutDate('2027-01-21'), '2027-01-22')
+  assert.equal(checkoutDate(firstMeeting.end), '2027-02-01')
+  assert.equal(checkoutDate('2027-02-28'), '2027-03-01')
+  assert.equal(checkoutDate('2028-02-28'), '2028-02-29')
+  assert.equal(checkoutDate('2028-02-29'), '2028-03-01')
+  assert.equal(checkoutDate('2027-12-31'), '2028-01-01')
+})
 
 test('attendance levels stretch to the most popular date even without a full turnout', () => {
   assert.equal(heatStep(0, 0), 0)

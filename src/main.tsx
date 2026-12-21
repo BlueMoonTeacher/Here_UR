@@ -20,11 +20,11 @@ import {
   type Meeting,
   type MeetingData,
 } from './data'
-import { dateText, firstMeeting } from './schedule'
+import { firstMeeting } from './schedule'
 import { periodText } from './MeetingHeader'
 import { Avatar, errorMessage, Gate, go, GoogleButton, SessionContext, share, useGroup } from './ui'
 import Agenda, { AgendaPreview, Dues } from './Agenda'
-import Schedule, { Calendar, EditButton } from './CalendarPage'
+import Schedule, { Calendar, EditButton, StayDates } from './CalendarPage'
 import Members, { Join } from './Members'
 import '@fontsource/pacifico/latin-400.css'
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css'
@@ -113,11 +113,11 @@ function Home() {
                 {data?.confirmed ? '일정 확정' : me && data ? '조율 중' : '일정 조율'}
               </span>
             </div>
-            <p>
-              {data?.confirmed
-                ? dateText(data.confirmed) + ' 모임 확정'
-                : '조율 기간 · ' + periodText(meeting)}
-            </p>
+            {data?.confirmed ? (
+              <StayDates checkIn={data.confirmed} />
+            ) : (
+              <p>조율 기간 · {periodText(meeting)}</p>
+            )}
             <EditButton />
           </div>
         </article>
@@ -127,11 +127,13 @@ function Home() {
         <aside className="panel pad glance">
           <Calendar key={meeting.id} mini choose={(date) => go('schedule/' + date + '/' + meeting.id)} />
           <a className="between calendar-link" href="#schedule">
-            {data?.confirmed
-              ? dateText(data.confirmed) + ' 확정'
-              : me && data
-                ? data.responses.length + ' / 8명 응답'
-                : '일정 현황 보기'}
+            {data?.confirmed ? (
+              <StayDates checkIn={data.confirmed} />
+            ) : me && data ? (
+              data.responses.length + ' / 8명 응답'
+            ) : (
+              '일정 현황 보기'
+            )}
             <Icon name="right" size={18} />
           </a>
         </aside>

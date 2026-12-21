@@ -810,6 +810,74 @@ dialog::backdrop {
   font-weight: 660;
   color: var(--accent);
 }
+.stay-dates {
+  display: grid;
+  grid-template-columns: 1fr minmax(54px, 0.8fr) 1fr;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 390px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.stay-day {
+  display: grid;
+  gap: 2px;
+}
+.stay-day time {
+  color: var(--accent-strong);
+  font-size: 17px;
+  font-weight: 730;
+  white-space: nowrap;
+}
+.stay-day time span {
+  display: block;
+  font-size: 13px;
+}
+.stay-day small,
+.stay-length {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 570;
+}
+.stay-length {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+}
+.stay-length::before,
+.stay-length::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid #a7bfde;
+}
+.post-body > .stay-dates {
+  margin: 16px 0 20px;
+  text-align: left;
+  grid-template-columns: auto minmax(54px, 98px) auto;
+  width: fit-content;
+  max-width: 100%;
+  gap: 12px;
+}
+.calendar-link .stay-dates {
+  padding: 14px 0;
+}
+.stay-notice {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  background: var(--paper);
+  padding: 12px 6px;
+  margin-bottom: 18px;
+  border-radius: 12px;
+}
+button.stay-day {
+  border-radius: 8px;
+}
+button.stay-day:hover {
+  background: var(--accent-soft);
+}
 .large {
   gap: 5px;
 }
@@ -872,11 +940,13 @@ dialog::backdrop {
   background: var(--accent);
   color: white;
 }
-.mini .day.fixed small {
+.mini .day:is(.fixed, .checkout) small {
   position: absolute;
   top: 1px;
   right: -4px;
   background: var(--accent);
+  color: white;
+  box-shadow: 0 0 0 1.5px white;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -899,7 +969,12 @@ dialog::backdrop {
   color: #a93137;
   animation: choose 0.21s cubic-bezier(0.2, 1, 0.3, 1);
 }
-.day.off.fixed small {
+.day.outside.checkout {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  opacity: 1;
+}
+.day.off:is(.fixed, .checkout) small {
   display: flex;
   align-items: center;
 }
@@ -1306,6 +1381,25 @@ dialog::backdrop {
   }
   .small {
     font-size: 13px;
+  }
+}
+@media (max-width: 380px) {
+  .calendar-link .stay-dates {
+    grid-template-columns: 1fr minmax(40px, 0.6fr) 1fr;
+    gap: 3px;
+  }
+  .calendar-link .stay-length {
+    gap: 2px;
+  }
+  .stay-day time {
+    font-size: 14px;
+  }
+  .stay-day small,
+  .stay-length {
+    font-size: 12px;
+  }
+  .large .day.checkout small {
+    font-size: 10px;
   }
 }
 @media (max-width: 365px) {
