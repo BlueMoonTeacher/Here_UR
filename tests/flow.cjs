@@ -65,6 +65,33 @@ async function checkStay(p, section, checkIn, checkOut) {
   assert.match(await notice.innerText(), /체크인[\s\S]*체크아웃/)
 }
 
+async function checkConfirmed(p, checkIn, checkOut, home = false) {
+  const section = home ? '.post-body' : '.calendar-pane'
+  await checkStay(p, section, checkIn, checkOut)
+  if (home) await checkStay(p, '.calendar-link', checkIn, checkOut)
+  const calendar = p.locator(home ? '.mini' : '.large')
+  assert.equal(await calendar.locator('span.day.fixed time').getAttribute('datetime'), checkIn)
+  assert.equal(await calendar.locator('span.day.checkout time').getAttribute('datetime'), checkOut)
+  const dayControls = 'button.day, .day[data-heat], .day.best, .day:not(.fixed, .checkout) small'
+  const responseControls =
+    '.legend, .recommendation, .attendance, .stay-notice button, a[href^="#schedule/edit"]'
+  assert.equal(await calendar.locator(dayControls).count(), 0)
+  assert.equal(await p.locator(responseControls).count(), 0)
+  const link = p.locator(section).getByRole('link', { name: '등록 일정 조회', exact: true })
+  assert.match(await link.getAttribute('href'), /^#schedule\/responses\/(?:2027-01|[A-Za-z0-9]{20})$/)
+}
+
+async function openResponses(p) {
+  const link = p.getByRole('link', { name: '등록 일정 조회', exact: true })
+  const href = await link.getAttribute('href')
+  await link.click()
+  await p.waitForURL(url + href)
+  await p.getByRole('link', { name: '확정 일정', exact: true }).waitFor()
+  await p.locator('.large button.day[data-heat]').first().waitFor()
+  await p.locator('.recommendation').waitFor()
+  await p.locator('.attendance').waitFor()
+}
+
 async function meetingFlow(a, b) {
   const responses = 'months/2027-01/responses'
   const original = await emulatorDoc(responses)
@@ -112,12 +139,18 @@ async function meetingFlow(a, b) {
   await a.locator('.reason').getByText('여름 연수').waitFor()
   await a.locator('.large .day').nth(17).click()
   await a.getByText('이날로 확정').click()
-  await checkStay(b, '.calendar-pane', '2027-08-18', '2027-08-19')
+  await checkConfirmed(b, '2027-08-18', '2027-08-19')
+  await openResponses(b)
   // Checkout is visible but never expands the owner's voting window.
   assert.equal(await b.locator('.stay-notice button').count(), 1)
   assert.equal(await b.locator('.large .day.checkout:disabled:not([data-heat])').count(), 1)
   assert.equal(await b.locator('.large .day:enabled').count(), 9)
   await shot(b, 'summer-schedule')
+  await b.getByText('멤버별 등록 일정', { exact: true }).click()
+  const registered = b.locator('.registered-period')
+  assert.equal(await registered.count(), 1)
+  assert.match(await registered.innerText(), /8월 11일.*8월 13일[\s\S]*여름 연수/)
+  await b.getByText('멤버별 등록 일정', { exact: true }).click()
   await b.getByText('내 일정 수정').click()
   await b.locator('.period input').waitFor()
   page = a
@@ -148,13 +181,15 @@ async function meetingFlow(a, b) {
   await a.locator('.day').first().click()
   await a.locator('.reason').getByText('방학 캠프').waitFor()
   await a.getByLabel('모임 선택').selectOption('2027-01')
+  await checkConfirmed(a, '2027-01-09', '2027-01-10')
+  await openResponses(a)
   await a.getByText('응답 2명 중', { exact: false }).waitFor()
   await a.locator('.large .day').nth(4).click()
   await a.locator('.reason').getByText('가족 여행').waitFor()
   await checkStay(a, '.calendar-pane', '2027-01-09', '2027-01-10')
   await shot(a, 'meeting-picker')
   await a.goto(url + '#schedule/2027-08-17/2027-01')
-  await a.locator('.attendance h2').getByText('1월 9일 (토)').waitFor()
+  await checkConfirmed(a, '2027-01-09', '2027-01-10')
   await a.goto(url + '#schedule/edit/2027-08')
   await a.getByText('등록되지 않은 모임').waitFor()
   assert.equal(await a.locator('.edit').count(), 0)
@@ -190,9 +225,11 @@ async function heatFlow(a, b) {
     await p.mouse.move(1, 1)
     await p.locator('.toast').waitFor({ state: 'hidden' })
     await p.locator('h1').getByText(firstTitle).waitFor()
-    await p.locator(selector + '.fixed:not([data-heat])').waitFor()
+    if (!mini) await p.locator(selector + '.fixed:not([data-heat])').waitFor()
     const days = p.locator(selector + '[data-heat]')
-    const expected = counts.filter((_, i) => i !== 8) // January 9 stays blue.
+    await days.first().waitFor()
+    // January 9 stays blue in the response view. After cancellation every day has a color.
+    const expected = mini ? counts : counts.filter((_, i) => i !== 8)
     assert.deepEqual(
       await days.evaluateAll((nodes) => nodes.map((el) => Number(el.dataset.heat))),
       expected.map((count) => (8 * count) / total),
@@ -226,7 +263,7 @@ async function heatFlow(a, b) {
 
   for (const p of [a, b]) await p.emulateMedia({ reducedMotion: 'reduce' })
   await Promise.all(ids.map((uid, i) => emulatorDoc(january + uid, reply(two, i))))
-  await a.goto(url + '#schedule/view/2027-01')
+  await a.goto(url + '#schedule/responses/2027-01')
   await check(a, two, 'heat-two')
   await a.getByText('내 일정 수정', { exact: true }).click()
   await a.locator('.edit .day').first().waitFor()
@@ -240,10 +277,10 @@ async function heatFlow(a, b) {
     await emulatorDoc('members/' + uid, { name: { stringValue: name }, slot: { integerValue: String(slot) } })
   }
   for (const [i, uid] of ids.entries()) await emulatorDoc(january + uid, reply(eight, i))
-  await a.goto(url + '#schedule/view/2027-01')
+  await a.goto(url + '#schedule/responses/2027-01')
   await a.locator('.legend').getByText('8 / 8명 응답').waitFor()
   await check(a, eight, 'heat-eight')
-  await b.goto(url + '#schedule/view/2027-01')
+  await b.goto(url + '#schedule/responses/2027-01')
   await check(b, eight, 'heat-mobile')
 
   // Home always follows the latest registration. Give it an isolated emulator-only
@@ -264,7 +301,8 @@ async function heatFlow(a, b) {
     createdAt: { timestampValue: new Date().toISOString() },
   })
   await a.locator('nav a[href="#home"]').click()
-  await check(a, eight, 'heat-home', true)
+  await checkConfirmed(a, '2027-01-09', '2027-01-10', true)
+  await shot(a, 'stay-home')
   // Eight responses but no full turnout. The best five-person dates still get the deepest shade.
   const partial = eight.map((n) => Math.floor((n * 5) / 8))
   for (const [i, uid] of ids.entries()) await emulatorDoc(january + uid, reply(partial, i))
@@ -276,6 +314,12 @@ async function heatFlow(a, b) {
   await b
     .locator('.calendar-pane')
     .screenshot({ path: '.checks/availability-preview.png', animations: 'disabled' })
+  await emulatorDoc('months/2027-01', { confirmed: { stringValue: '2027-01-31' } })
+  await checkConfirmed(b, '2027-01-31', '2027-02-01')
+  await shot(b, 'stay-rollover')
+  await emulatorDoc('months/2027-01', { confirmed: { nullValue: null } })
+  await stayFlow(a, b)
+  await check(a, eight, 'heat-home', true)
   console.log('Attendance colors: 2 and 8 replies, fixed date, editor, desktop, mobile and home: OK')
 }
 
@@ -284,17 +328,15 @@ async function stayFlow(a, b) {
   page = b
   await b.setViewportSize({ width: 390, height: 960 })
   await b.locator('nav a[href="#home"]').click()
-  await checkStay(b, '.calendar-link', '2027-01-09', '2027-01-10')
-  await a.locator('.calendar-link').click()
+  await checkConfirmed(b, '2027-01-09', '2027-01-10', true)
+  await openResponses(a)
   await a.locator('.large .day').nth(20).click()
   const [dialog] = await Promise.all([
     a.waitForEvent('dialog'),
     a.getByText('이날로 변경', { exact: true }).click(),
   ])
   assert.match(dialog.message(), /21일[\s\S]*22일/)
-  await checkStay(b, '.post-body', '2027-01-21', '2027-01-22')
-  await checkStay(b, '.calendar-link', '2027-01-21', '2027-01-22')
-  assert.equal(await b.locator('.mini .day.checkout[data-heat]').count(), 1)
+  await checkConfirmed(b, '2027-01-21', '2027-01-22', true)
   for (const width of [320, 360, 390]) {
     await b.setViewportSize({ width, height: 960 })
     assert(
@@ -311,18 +353,26 @@ async function stayFlow(a, b) {
   await b.locator('.glance').evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await b.locator('.glance').screenshot({ path: '.checks/stay-preview.png', animations: 'disabled' })
   await b.locator('.calendar-link').click()
-  await checkStay(b, '.calendar-pane', '2027-01-21', '2027-01-22')
-  assert.match(await b.locator('.large .day.fixed').innerText(), /^21\b/)
-  assert.match(await b.locator('.large .day.checkout[data-heat]').innerText(), /^22\b/)
+  await checkConfirmed(b, '2027-01-21', '2027-01-22')
   await b.mouse.move(1, 1)
   await b.locator('.calendar-pane').evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await b.locator('.calendar-pane').screenshot({ path: '.checks/stay-schedule.png', animations: 'disabled' })
+  await openResponses(b)
+  await checkStay(b, '.calendar-pane', '2027-01-21', '2027-01-22')
+  assert.equal(await b.locator('.large .day.checkout[data-heat]').count(), 1)
+  assert.equal(await b.getByText('확정 취소', { exact: true }).count(), 0)
+  await shot(b, 'stay-responses')
   await b.locator('.stay-notice button').last().click()
   await b.locator('.large .day.checkout.selected').waitFor()
   await b.locator('.stay-notice button').first().click()
   await b.locator('.large .day.fixed.selected').waitFor()
+  await b.getByRole('link', { name: '확정 일정', exact: true }).click()
+  await checkConfirmed(b, '2027-01-21', '2027-01-22')
   await a.getByText('확정 취소', { exact: true }).click()
   await b.locator('.calendar-pane .stay-dates').waitFor({ state: 'detached' })
+  await b.locator('.attendance').waitFor()
+  await a.getByText('이날로 확정', { exact: true }).waitFor()
+  assert.equal(await a.getByRole('link', { name: '확정 일정', exact: true }).count(), 0)
   assert.equal(await b.locator('.large .day.fixed, .large .day.checkout').count(), 0)
   assert.equal(await b.locator('.large .day[data-heat]').count(), 31)
   await a.locator('nav a[href="#home"]').click()
@@ -417,7 +467,8 @@ async function main() {
   await a.getByText('응답 2명 중', { exact: false }).waitFor()
   await a.locator('.large button.day').nth(8).click()
   await a.getByText('이날로 확정').click()
-  await checkStay(b, '.calendar-pane', '2027-01-09', '2027-01-10')
+  await checkConfirmed(b, '2027-01-09', '2027-01-10')
+  await checkConfirmed(a, '2027-01-09', '2027-01-10')
   await shot(a, 'schedule')
   console.log('Save, rank, confirm and realtime blocked reasons: OK')
   await meetingFlow(a, b)
@@ -504,7 +555,6 @@ async function main() {
   assert.equal(await a.locator('.byline img').count(), 0)
   await shot(a, 'member-home')
   await heatFlow(a, b)
-  await stayFlow(a, b)
   await a.locator('.byline a').click()
   await a.getByText('로그아웃').click()
   await a.locator('header button.google').waitFor()

@@ -92,8 +92,8 @@ function Registration({ close }: { close: () => void }) {
   )
 }
 
-export function MeetingHeader({ editing }: { editing: boolean }) {
-  const { me, meeting, meetings } = useGroup()
+export function MeetingHeader({ editing, reviewing = false }: { editing: boolean; reviewing?: boolean }) {
+  const { me, meeting, meetings, data } = useGroup()
   const [creating, setCreating] = useState(false)
   return (
     <div className="meeting-header page-title">
@@ -101,9 +101,12 @@ export function MeetingHeader({ editing }: { editing: boolean }) {
         {editing ? (
           <>
             <h1>내 일정 입력</h1>
-            <a className="link" href={'#schedule/view/' + meeting.id}>
+            <a
+              className="link"
+              href={(data?.confirmed ? '#schedule/responses/' : '#schedule/view/') + meeting.id}
+            >
               <Icon name="left" size={17} />
-              일정 현황
+              {data?.confirmed ? '등록 일정 조회' : '일정 현황'}
             </a>
           </>
         ) : (
@@ -136,7 +139,18 @@ export function MeetingHeader({ editing }: { editing: boolean }) {
         )}
       </div>
       {editing && <b>{meeting.title}</b>}
-      <p className="muted">조율 기간 · {periodText(meeting)}</p>
+      {reviewing && (
+        <div className="between">
+          <b>등록 일정 조회</b>
+          <a className="link" href={'#schedule/view/' + meeting.id}>
+            <Icon name="left" size={17} />
+            확정 일정
+          </a>
+        </div>
+      )}
+      {(!data?.confirmed || editing || reviewing) && (
+        <p className="muted">조율 기간 · {periodText(meeting)}</p>
+      )}
       {me?.isOwner && creating && <Registration close={() => setCreating(false)} />}
     </div>
   )

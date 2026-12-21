@@ -52,6 +52,60 @@ export function StayDates({ checkIn, choose }: { checkIn: string; choose?: (day:
   )
 }
 
+function Weekdays() {
+  return days.map((d, i) => (
+    <div key={d} className={'weekday day' + i}>
+      {d}
+    </div>
+  ))
+}
+
+// A confirmed stay is a notice, so ordinary days have no controls or voting data.
+export function ConfirmedCalendar({ checkIn, mini = false }: { checkIn: string; mini?: boolean }) {
+  const month = checkIn.slice(0, 7)
+  const checkOut = checkoutDate(checkIn)
+  const dates = monthDates(month)
+  if (!checkOut.startsWith(month)) dates.push(checkOut)
+  return (
+    <>
+      <div className="between month-head">
+        <h2>{monthText(month)}</h2>
+        <span className="tag">일정 확정</span>
+      </div>
+      <div className={'calendar confirmed-calendar ' + (mini ? 'mini' : 'large')}>
+        <Weekdays />
+        {dates.map((date, index) => {
+          const fixed = date === checkIn
+          const leaving = date === checkOut
+          const label = fixed ? '체크인' : leaving ? '체크아웃' : ''
+          return (
+            <span
+              key={date}
+              className={'day' + (fixed ? ' fixed' : leaving ? ' checkout' : '')}
+              style={index === 0 ? { gridColumnStart: weekday(date) + 1 } : undefined}
+            >
+              <time dateTime={date} aria-label={dateText(date) + (label ? ', ' + label : '')}>
+                {date.startsWith(month) ? Number(date.slice(-2)) : Number(date.slice(5, 7)) + '/1'}
+              </time>
+              {!mini && label && <small>{label}</small>}
+            </span>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+export function ResponseLink() {
+  const { meeting } = useGroup()
+  return (
+    <a className="secondary full response-link" href={'#schedule/responses/' + meeting.id}>
+      등록 일정 조회
+      <Icon name="right" size={17} />
+    </a>
+  )
+}
+
 export function Calendar({
   mini = false,
   choose,
@@ -71,8 +125,7 @@ export function Calendar({
   const { dates, recommended, best } = rankDates(meeting, data?.responses ?? [], from)
   // The overview follows the selected day. Editing keeps the visible month
   // separate from the start of an unfinished range.
-  const month =
-    (!blocked && selected?.slice(0, 7)) || browsed || (mini && data?.confirmed?.slice(0, 7)) || first
+  const month = (!blocked && selected?.slice(0, 7)) || browsed || first
   function pageMonth(by: number) {
     const next = shiftMonth(month, by)
     if (next < first || next > last) return
@@ -110,11 +163,7 @@ export function Calendar({
         )}
       </div>
       <div className={'calendar ' + (mini ? 'mini' : 'large')}>
-        {days.map((d, i) => (
-          <div key={d} className={'weekday day' + i}>
-            {d}
-          </div>
-        ))}
+        <Weekdays />
         {monthDates(month).map((date, i) => {
           const dow = weekday(date)
           const position = i === 0 ? { gridColumnStart: dow + 1 } : undefined
@@ -133,7 +182,7 @@ export function Calendar({
                 aria-label={shortDate(date) + (leaving ? ', 체크아웃' : '') + ', 조율 기간 외'}
               >
                 {i + 1}
-                {leaving && <small>{mini ? <Icon name="check" size={11} /> : role}</small>}
+                {leaving && <small>{role}</small>}
               </button>
             )
           const { count } = entry
@@ -172,7 +221,7 @@ export function Calendar({
               ) : off ? (
                 <small>불참{role && <Icon name="check" size={10} />}</small>
               ) : role ? (
-                <small>{mini ? <Icon name="check" size={11} /> : role}</small>
+                <small>{role}</small>
               ) : counts && !mini ? (
                 <small>{count}명</small>
               ) : null}
@@ -217,8 +266,50 @@ export function EditButton() {
   )
 }
 
+function periodLabel({ dates }: Period) {
+  return dates.length === 1 ? shortDate(dates[0]) : shortDate(dates[0]) + ' ~ ' + shortDate(dates.at(-1)!)
+}
+
+function RegisteredSchedules() {
+  const { members, data, me } = useGroup()
+  if (!me || !data?.confirmed) return null
+  return (
+    <details className="registered-schedules">
+      <summary>멤버별 등록 일정</summary>
+      {members.map((member) => {
+        const response = data.responses.find((r) => r.uid === member.uid)
+        const periods = response ? periodsFor(response.blocked) : []
+        return (
+          <div className="listing" key={member.uid}>
+            <div className="between wrap">
+              <b>
+                {member.name}
+                {member.uid === me.uid && ' (나)'}
+              </b>
+              <span className="small muted">
+                {!response
+                  ? '미응답'
+                  : periods.length
+                    ? '불참 ' + Object.keys(response.blocked).length + '일'
+                    : '전 기간 참석 가능'}
+              </span>
+            </div>
+            {periods.map((period) => (
+              <div className="registered-period" key={period.dates[0]}>
+                <span>{periodLabel(period)}</span>
+                <span className="muted">{period.reason}</span>
+              </div>
+            ))}
+          </div>
+        )
+      })}
+    </details>
+  )
+}
+
 function Editor({ initial }: { initial?: Response['blocked'] }) {
-  const { meeting, notify } = useGroup()
+  const { meeting, data, notify } = useGroup()
+  const returnPath = (data?.confirmed ? 'schedule/responses/' : 'schedule/view/') + meeting.id
   const [range, setRange] = useState(true)
   const [anchor, setAnchor] = useState('')
   const [rows, setRows] = useState(() => periodsFor(initial ?? {}, true, meeting))
@@ -270,7 +361,7 @@ function Editor({ initial }: { initial?: Response['blocked'] }) {
           void run(async () => {
             await saveResponse(meeting, blocked)
             notify('내 일정 저장 완료')
-            go('schedule/view/' + meeting.id)
+            go(returnPath)
           })
       }}
     >
@@ -318,10 +409,7 @@ function Editor({ initial }: { initial?: Response['blocked'] }) {
         ) : (
           rows.map((row, index) => {
             const first = row.dates[0]
-            const label =
-              row.dates.length === 1
-                ? shortDate(first)
-                : shortDate(first) + ' ~ ' + shortDate(row.dates.at(-1)!)
+            const label = periodLabel(row)
             return (
               <div key={first} className="period">
                 <div className="between">
@@ -377,7 +465,7 @@ function Editor({ initial }: { initial?: Response['blocked'] }) {
         <button disabled={waiting || !canSave} className="primary full">
           {waiting ? '저장 중' : '내 일정 저장'}
         </button>
-        <a className="link" href={'#schedule/view/' + meeting.id}>
+        <a className="link" href={'#' + returnPath}>
           취소
         </a>
       </section>
@@ -428,6 +516,7 @@ function Attendance({ date }: { date: string }) {
               const dates = '체크인  ' + dateText(date) + '\n체크아웃  ' + dateText(checkoutDate(date))
               if (!confirm('1박 2일 모임 ' + action + '\n\n' + dates)) return
               await confirmDate(meeting, fixed ? null : date)
+              if (fixed) go('schedule/view/' + meeting.id)
               notify(fixed ? '확정 취소 완료' : '모임 날짜 확정 완료')
             })
           }
@@ -445,10 +534,25 @@ export default function Schedule({ action }: { action?: string }) {
   const editing = action === 'edit'
   if (editing && !me)
     return <Gate title="내 일정 입력" desc="Google 로그인과 실명 등록 후 승인된 멤버만 일정 입력 가능" />
+  const reviewing = !!data?.confirmed && action === 'responses'
+  if (data?.confirmed && !editing && !reviewing) {
+    return (
+      <div className="narrow">
+        <MeetingHeader editing={false} />
+        <section className="panel pad calendar-pane">
+          <div className="stay-notice">
+            <StayDates checkIn={data.confirmed} />
+          </div>
+          <ConfirmedCalendar checkIn={data.confirmed} />
+          <ResponseLink />
+        </section>
+      </div>
+    )
+  }
   const mine = data?.responses.find((r) => r.uid === me?.uid)
   return (
     <>
-      <MeetingHeader editing={editing} />
+      <MeetingHeader editing={editing} reviewing={reviewing} />
       {me && !data ? (
         <div className="panel pad">일정 불러오는 중</div>
       ) : editing ? (
@@ -500,6 +604,7 @@ function Overview({ action }: { action?: string }) {
             </button>
           )}
           {me && <EditButton />}
+          {data?.confirmed && <RegisteredSchedules />}
         </section>
       </div>
       {me ? (

@@ -24,7 +24,7 @@ import { firstMeeting } from './schedule'
 import { periodText } from './MeetingHeader'
 import { Avatar, errorMessage, Gate, go, GoogleButton, SessionContext, share, useGroup } from './ui'
 import Agenda, { AgendaPreview, Dues } from './Agenda'
-import Schedule, { Calendar, EditButton, StayDates } from './CalendarPage'
+import Schedule, { Calendar, ConfirmedCalendar, EditButton, ResponseLink, StayDates } from './CalendarPage'
 import Members, { Join } from './Members'
 import '@fontsource/pacifico/latin-400.css'
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css'
@@ -118,15 +118,22 @@ function Home() {
             ) : (
               <p>조율 기간 · {periodText(meeting)}</p>
             )}
-            <EditButton />
+            {data?.confirmed ? <ResponseLink /> : <EditButton />}
           </div>
         </article>
         <AgendaPreview />
       </div>
       <div className="home-right">
         <aside className="panel pad glance">
-          <Calendar key={meeting.id} mini choose={(date) => go('schedule/' + date + '/' + meeting.id)} />
-          <a className="between calendar-link" href="#schedule">
+          {data?.confirmed ? (
+            <ConfirmedCalendar mini checkIn={data.confirmed} />
+          ) : (
+            <Calendar key={meeting.id} mini choose={(date) => go('schedule/' + date + '/' + meeting.id)} />
+          )}
+          <a
+            className="between calendar-link"
+            href={data?.confirmed ? '#schedule/view/' + meeting.id : '#schedule'}
+          >
             {data?.confirmed ? (
               <StayDates checkIn={data.confirmed} />
             ) : me && data ? (

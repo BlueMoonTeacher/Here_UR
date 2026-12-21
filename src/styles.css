@@ -940,18 +940,51 @@ button.stay-day:hover {
   background: var(--accent);
   color: white;
 }
-.mini .day:is(.fixed, .checkout) small {
-  position: absolute;
-  top: 1px;
-  right: -4px;
+.confirmed-calendar .day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  border: 0;
+}
+.confirmed-calendar .day:is(.fixed, .checkout) {
   background: var(--accent);
   color: white;
-  box-shadow: 0 0 0 1.5px white;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  width: 14px;
-  height: 14px;
+  font-weight: 730;
+}
+.confirmed-calendar.large .day {
+  height: 60px;
+}
+.response-link {
+  color: var(--accent-strong);
+}
+.calendar-pane .response-link {
+  margin-top: 20px;
+}
+.registered-schedules {
+  margin-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.registered-schedules summary {
+  padding-top: 16px;
+  cursor: pointer;
+  font-weight: 650;
+}
+.registered-schedules summary::marker {
+  color: var(--accent);
+}
+.registered-period {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-top: 8px;
+  font-size: 14px;
+}
+.registered-period > :first-child {
+  flex: 0 1 215px;
+}
+.registered-period > .muted {
+  flex: 1 1 160px;
 }
 .day.selected {
   box-shadow: inset 0 0 0 2px var(--accent);
@@ -1125,7 +1158,7 @@ button.stay-day:hover {
   .day[data-heat]:hover:not(.selected) {
     box-shadow: inset 0 0 0 2px currentColor;
   }
-  .day:hover:not(.fixed, .off, .selected, :disabled, [data-heat]) {
+  button.day:hover:not(.fixed, .off, .selected, :disabled, [data-heat]) {
     background: #d6e8ff;
     color: var(--accent-strong);
   }
@@ -1356,6 +1389,9 @@ button.stay-day:hover {
     height: 54px;
     border-radius: 9px;
     font-size: 15px;
+  }
+  .confirmed-calendar.large .day {
+    height: 49px;
   }
   .large .day small {
     font-size: 11px;
