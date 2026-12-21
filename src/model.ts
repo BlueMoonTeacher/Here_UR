@@ -36,6 +36,31 @@ export interface MeetingData {
   confirmed: string | null
 }
 
+export interface TripPlan {
+  destination: string
+  start: string
+  days: { date: string; events: { time: string; label: string }[] }[]
+  stay: {
+    name: string
+    room: string
+    address: string
+    capacity: number
+    checkIn: string
+    checkOut: string
+    features: string[]
+    notes: string[]
+    photo: string
+    source: string
+    detail: string
+  }
+  route: string
+  stores: { name: string; address: string; note: string; phone?: string; source?: string }[]
+  shopping: { name: string; items: string }[]
+  packing: string[]
+  shared?: string
+  supplied: string
+}
+
 export interface MeetingTopic {
   id: string
   uid: string

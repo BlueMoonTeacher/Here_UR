@@ -139,16 +139,17 @@ export function Gate({ title, desc }: { title: string; desc: string }) {
     </section>
   )
 }
-export async function share(notify: (s: string) => void) {
-  const url = location.origin + '/'
+export async function share(notify: (s: string) => void, path = '') {
+  const url = location.origin + '/' + path
+  const label = path ? '여행 가안 링크' : '모임 링크'
   try {
     if (navigator.share && matchMedia('(pointer:coarse)').matches) {
-      await navigator.share({ title: 'Here UR · 부산교대 유아과 13학번', url })
+      await navigator.share({ title: path ? 'Here UR · 여행 가안' : 'Here UR · 부산교대 유아과 13학번', url })
     } else {
       await navigator.clipboard.writeText(url)
-      notify('모임 링크 복사 완료')
+      notify(label + ' 복사 완료')
     }
   } catch (err) {
-    if ((err as Error).name !== 'AbortError') window.prompt('모임 링크 복사', url)
+    if ((err as Error).name !== 'AbortError') window.prompt(label + ' 복사', url)
   }
 }

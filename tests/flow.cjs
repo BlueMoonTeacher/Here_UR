@@ -6,6 +6,8 @@ const pid = 'demo-here-ur'
 const email = 'owner@example.test'
 const errors = []
 const firstTitle = '27년 제 1회 정기 모임'
+const tripPath = '#schedule/trip/2027-01'
+const tripPhoto = 'https://yaimg.yanolja.com/trip-test.jpg'
 let page
 let server
 const shot = async (p, name) => {
@@ -55,6 +57,57 @@ async function emulatorDoc(path, fields) {
   return resp.json()
 }
 
+async function seedTrip(browser) {
+  // Encode the nested fixture for the emulator's Firestore REST API.
+  function encode(value) {
+    if (typeof value === 'string') return { stringValue: value }
+    if (typeof value === 'number') return { integerValue: String(value) }
+    if (Array.isArray(value)) return { arrayValue: { values: value.map(encode) } }
+    const fields = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, encode(v)]))
+    return { mapValue: { fields } }
+  }
+  const fixture = encode({
+    destination: '예시',
+    start: '2027-01-09',
+    days: [
+      {
+        date: '2027-01-09',
+        events: [
+          { time: '12:00', label: '예시역 집결' },
+          { time: '15:00', label: '체크인' },
+        ],
+      },
+      { date: '2027-01-10', events: [{ time: '11:00', label: '퇴실' }] },
+    ],
+    stay: {
+      name: '테스트펜션',
+      room: '테스트객실',
+      address: '예시로 1',
+      capacity: 6,
+      checkIn: '15:00',
+      checkOut: '11:00',
+      features: ['예시 시설'],
+      notes: ['예시 안내'],
+      photo: tripPhoto,
+      source: 'https://nol.yanolja.com/test',
+      detail: 'https://www.myrealtrip.com/test',
+    },
+    route: '예시 길',
+    stores: [{ name: '예시마트', address: '예시로 2', note: '예시 추천' }],
+    shopping: [{ name: '고기', items: '삼겹살' }],
+    packing: ['수건 2장', '칫솔'],
+    supplied: '텐트',
+  })
+  await emulatorDoc('tripPlans/2027-01', fixture.mapValue.fields)
+  const guest = (page = await browser.newPage({ locale: 'ko-KR' }))
+  await guest.goto(url + tripPath)
+  await guest.locator('.gate h2').getByText('여행 가안', { exact: true }).waitFor()
+  await guest.locator('.gate button.google:enabled').waitFor()
+  assert.equal(await guest.locator('.trip-plan').count(), 0)
+  assert.doesNotMatch(await guest.locator('main').textContent(), /테스트펜션|예시역 집결/)
+  await guest.close()
+}
+
 async function checkStay(p, section, checkIn, checkOut) {
   const notice = p.locator(section + ' .stay-dates')
   await notice.locator('time[datetime="' + checkIn + '"]').waitFor()
@@ -92,6 +145,56 @@ async function openResponses(p) {
   await p.locator('.attendance').waitFor()
 }
 
+async function tripFlow(a, b) {
+  for (const p of [a, b]) {
+    page = p
+    await p.route(tripPhoto, (route) =>
+      route.fulfill({ path: 'public/gwangalli-3f61ca42.webp', contentType: 'image/webp' }),
+    )
+    if (p === b) {
+      await p.locator('nav a[href="#home"]').click()
+      await checkConfirmed(p, '2027-01-09', '2027-01-10', true)
+    }
+    const link = p.getByRole('link', { name: '여행 가안', exact: true })
+    assert.equal(await link.getAttribute('href'), tripPath)
+    await link.click()
+    await p.waitForURL(url + tripPath)
+    const plan = p.locator('.trip-plan')
+    await p.locator('h1').getByText('예시 여행 가안', { exact: true }).waitFor()
+    await plan.getByText('1월 9일 일정으로 예정').first().waitFor()
+    await plan.getByText('테스트펜션').first().waitFor()
+    const events = await plan.locator('.trip-timeline li').allInnerTexts()
+    assert.equal(events.length, 3)
+    assert.match(events[0], /12:00[\s\S]*예시역 집결/)
+    assert.match(events[1], /15:00[\s\S]*체크인/)
+    assert.match(events[2], /11:00[\s\S]*퇴실/)
+    assert.doesNotMatch(await plan.textContent(), /회비|계비|예산|비용|₩|[\d,]+\s*원/)
+    await p.locator('.toast').waitFor({ state: 'hidden' })
+    await shot(p, p === a ? 'trip-desktop' : 'trip-mobile')
+    if (p === b) {
+      await plan.getByRole('button', { name: '숙소', exact: true }).click()
+      const map = plan.locator('#trip-stay').getByRole('link', { name: '네이버 지도' })
+      assert.equal(
+        await map.getAttribute('href'),
+        'https://map.naver.com/p/search/' + encodeURIComponent('예시로 1'),
+      )
+      await plan.getByRole('button', { name: '장보기', exact: true }).click()
+      await plan.getByText('장보기 목록', { exact: false }).click()
+      await plan.getByText('삼겹살').waitFor()
+      await plan.getByRole('button', { name: '준비물', exact: true }).click()
+      await plan.getByLabel('수건 2장').check()
+      await p.reload()
+      await plan.getByLabel('수건 2장').waitFor()
+      assert(await plan.getByLabel('수건 2장').isChecked())
+      assert(!(await plan.getByLabel('칫솔').isChecked()))
+    }
+    await p.getByRole('link', { name: '모임 일정', exact: true }).click()
+    await checkConfirmed(p, '2027-01-09', '2027-01-10')
+    await p.unroute(tripPhoto)
+  }
+  console.log('Private trip plan, home and schedule links, two-day itinerary and return: OK')
+}
+
 async function meetingFlow(a, b) {
   const responses = 'months/2027-01/responses'
   const original = await emulatorDoc(responses)
@@ -116,6 +219,7 @@ async function meetingFlow(a, b) {
   assert.equal(await b.getByRole('button', { name: '모임 등록' }).count(), 0)
   await b.locator('nav a[href="#home"]').click()
   await b.locator('h1').getByText('여름 모임').waitFor()
+  assert.equal(await b.locator('a[href^="#schedule/trip/"]').count(), 0)
   await b.getByText('내 일정 입력', { exact: true }).click()
   await b.locator('.edit').waitFor()
   assert.equal(await b.locator('.edit .day:enabled').count(), 9)
@@ -140,6 +244,7 @@ async function meetingFlow(a, b) {
   await a.locator('.large .day').nth(17).click()
   await a.getByText('이날로 확정').click()
   await checkConfirmed(b, '2027-08-18', '2027-08-19')
+  assert.equal(await b.locator('a[href^="#schedule/trip/"]').count(), 0)
   await openResponses(b)
   // Checkout is visible but never expands the owner's voting window.
   assert.equal(await b.locator('.stay-notice button').count(), 1)
@@ -402,6 +507,7 @@ async function main() {
   })
   assert(r.ok)
   const browser = await chromium.launch({ channel: 'chrome' })
+  await seedTrip(browser)
   const a = await logIn(browser, email, '김모임')
   await a.locator('a.user').waitFor()
   await a.locator('h1').getByText(firstTitle).waitFor()
@@ -471,6 +577,7 @@ async function main() {
   await checkConfirmed(a, '2027-01-09', '2027-01-10')
   await shot(a, 'schedule')
   console.log('Save, rank, confirm and realtime blocked reasons: OK')
+  await tripFlow(a, b)
   await meetingFlow(a, b)
   await a.locator('nav a[href="#rules"]').click()
   await a.locator('.tabs a').last().click()

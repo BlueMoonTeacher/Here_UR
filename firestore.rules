@@ -6,6 +6,8 @@ rules_version = '2';
 // members/{uid} {name, slot: int} and slots/{1..8} {uid} bind each other atomically.
 // Slot 1 is reserved. Only a member's own name can change after admission.
 // Legacy months/2027-01 {confirmed} and its responses/{uid} {days} remain writable.
+// tripPlans/2027-01 holds the itinerary, lodging, route, shopping and packing
+// lists. Provisioned via IAM and read-only for approved members.
 // meetings/{id} {title, start, end, confirmed, createdAt} has an immutable,
 // inclusive date range. The owner may only update confirmed (YYYY-MM-DD or null).
 // meetings/{id}/responses/{uid}_{YYYY-MM} {uid, month, days: {DD: reason}}.
@@ -161,6 +163,10 @@ service cloud.firestore {
         allow read: if isMember();
         allow create, update: if isOwner(uid) && isMember() && validLegacyResponse(request.resource.data);
       }
+    }
+
+    match /tripPlans/{meetingId} {
+      allow get: if meetingId == '2027-01' && isMember();
     }
 
     match /meetings/{meetingId} {

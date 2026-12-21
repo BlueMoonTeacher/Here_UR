@@ -958,8 +958,14 @@ button.stay-day:hover {
 .response-link {
   color: var(--accent-strong);
 }
-.calendar-pane .response-link {
-  margin-top: 20px;
+.meeting-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 10px;
+}
+.meeting-actions > a {
+  padding-inline: 6px;
 }
 .registered-schedules {
   margin-top: 18px;
@@ -1062,6 +1068,7 @@ button.stay-day:hover {
   background: var(--accent);
 }
 .calendar-pane > .muted,
+.calendar-pane > .meeting-actions,
 .calendar-pane > .primary,
 .attendance > .secondary {
   margin-top: 20px;
@@ -1375,7 +1382,8 @@ button.stay-day:hover {
   .calendar-pane .month-head {
     margin: 0 4px 7px;
   }
-  .calendar-pane .primary {
+  .calendar-pane > .primary,
+  .calendar-pane > .meeting-actions {
     margin-top: 17px;
   }
   .mini .day {

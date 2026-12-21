@@ -163,6 +163,37 @@ test('unauthenticated and pending accounts cannot query shared data', async () =
   }
 })
 
+test('only approved members can get the January trip plan, with no listing or client writes', async () => {
+  await setUpGroup()
+  const path = 'tripPlans/2027-01'
+  const plan = { events: [{ time: '12:00', title: '집결' }] }
+  const readers = [admin.firestore(), member.firestore()]
+  for (const db of readers) await assertFails(setDoc(doc(db, path), plan))
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), path), plan)
+  })
+  await setDoc(doc(guest.firestore(), 'requests/guest'), { name: '김대기', email: email('guest') })
+  for (const context of [
+    env.unauthenticatedContext(),
+    guest,
+    account('friend', { email_verified: false }),
+    account('friend', { firebase: { sign_in_provider: 'password' } }),
+  ]) {
+    const db = context.firestore()
+    await assertFails(getDoc(doc(db, path)))
+    await assertFails(getDocs(collection(db, 'tripPlans')))
+  }
+  for (const db of readers) {
+    const ref = doc(db, path)
+    assert.deepEqual((await assertSucceeds(getDoc(ref))).data(), plan)
+    await assertFails(getDocs(collection(db, 'tripPlans')))
+    await assertFails(getDoc(doc(db, 'tripPlans/2027-08')))
+    await assertFails(getDoc(doc(ref, 'notes/private')))
+    await assertFails(updateDoc(ref, { events: [] }))
+    await assertFails(deleteDoc(ref))
+  }
+})
+
 test('only January 2027 remains writable through the original month paths', async () => {
   await setUpGroup()
   const db = member.firestore()

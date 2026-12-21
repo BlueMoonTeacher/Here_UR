@@ -27,6 +27,7 @@ import {
   type Member,
   type MeetingData,
   type Response,
+  type TripPlan,
 } from './model'
 import { firstMeeting, inMeeting, meetingMonths, validateMeeting } from './schedule'
 
@@ -194,6 +195,12 @@ export async function createMeeting(draft: MeetingDraft): Promise<string> {
     createdAt: serverTimestamp(),
   })
   return ref.id
+}
+
+export async function getTripPlan(id: string) {
+  if (id !== firstMeeting.id) return null
+  const snap = await getDocFromServer(doc(db, 'tripPlans', id))
+  return snap.exists() ? (snap.data() as TripPlan) : null
 }
 
 // Keep the January 2027 responses and confirmation in their original documents.

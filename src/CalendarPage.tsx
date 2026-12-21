@@ -10,6 +10,7 @@ import {
   periodsFor,
   type Period,
   dateText,
+  firstMeeting,
   heatStep,
   monthDates,
   monthText,
@@ -96,13 +97,25 @@ export function ConfirmedCalendar({ checkIn, mini = false }: { checkIn: string; 
   )
 }
 
-export function ResponseLink() {
-  const { meeting } = useGroup()
+export function MeetingActions() {
+  const { meeting, data, me } = useGroup()
+  const trip = me && meeting.id === firstMeeting.id
   return (
-    <a className="secondary full response-link" href={'#schedule/responses/' + meeting.id}>
-      등록 일정 조회
-      <Icon name="right" size={17} />
-    </a>
+    <div className="meeting-actions">
+      {trip && (
+        <a className={data?.confirmed ? 'primary' : 'secondary'} href={'#schedule/trip/' + meeting.id}>
+          여행 가안
+        </a>
+      )}
+      {data?.confirmed ? (
+        <a className="secondary response-link" href={'#schedule/responses/' + meeting.id}>
+          등록 일정 조회
+          {!trip && <Icon name="right" size={17} />}
+        </a>
+      ) : (
+        <EditButton />
+      )}
+    </div>
   )
 }
 
@@ -256,7 +269,7 @@ export function Calendar({
   )
 }
 
-export function EditButton() {
+function EditButton() {
   const { me, data, meeting } = useGroup()
   const entered = data?.responses.some((r) => r.uid === me?.uid)
   return (
@@ -544,7 +557,7 @@ export default function Schedule({ action }: { action?: string }) {
             <StayDates checkIn={data.confirmed} />
           </div>
           <ConfirmedCalendar checkIn={data.confirmed} />
-          <ResponseLink />
+          <MeetingActions />
         </section>
       </div>
     )
@@ -603,7 +616,7 @@ function Overview({ action }: { action?: string }) {
               <span className="link">상세 보기</span>
             </button>
           )}
-          {me && <EditButton />}
+          {me && (data?.confirmed ? <EditButton /> : <MeetingActions />)}
           {data?.confirmed && <RegisteredSchedules />}
         </section>
       </div>

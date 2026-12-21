@@ -24,13 +24,14 @@ import { firstMeeting } from './schedule'
 import { periodText } from './MeetingHeader'
 import { Avatar, errorMessage, Gate, go, GoogleButton, SessionContext, share, useGroup } from './ui'
 import Agenda, { AgendaPreview, Dues } from './Agenda'
-import Schedule, { Calendar, ConfirmedCalendar, EditButton, ResponseLink, StayDates } from './CalendarPage'
+import Schedule, { Calendar, ConfirmedCalendar, MeetingActions, StayDates } from './CalendarPage'
 import Members, { Join } from './Members'
 import '@fontsource/pacifico/latin-400.css'
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css'
 import './styles.css'
 
 const Gallery = lazy(() => import('./Gallery'))
+const Trip = lazy(() => import('./Trip'))
 const sections = [
   { path: 'home', title: '홈' },
   { path: 'schedule', title: '일정 조율' },
@@ -118,7 +119,7 @@ function Home() {
             ) : (
               <p>조율 기간 · {periodText(meeting)}</p>
             )}
-            {data?.confirmed ? <ResponseLink /> : <EditButton />}
+            <MeetingActions />
           </div>
         </article>
         <AgendaPreview />
@@ -154,6 +155,7 @@ function App() {
   const [hash, setHash] = useState(location.hash)
   const [route, sub, meetingId] = hash.slice(1).split('/')
   const page = sections.find((s) => s.path === route)?.path || 'home'
+  const trip = page === 'schedule' && sub === 'trip'
   const [uid, setUid] = useState<string | null>()
   const [access, setAccess] = useState<Access | null>(null)
   const [busy, setBusy] = useState(false)
@@ -186,11 +188,9 @@ function App() {
     return () => window.removeEventListener('hashchange', routeChange)
   }, [])
   useEffect(() => {
-    document.title =
-      page === 'home'
-        ? 'Here UR · 부산교대 유아과 13학번'
-        : sections.find((s) => s.path === page)!.title + ' · Here UR'
-  }, [page])
+    const title = trip ? '여행 가안' : sections.find((s) => s.path === page)!.title
+    document.title = page === 'home' ? 'Here UR · 부산교대 유아과 13학번' : title + ' · Here UR'
+  }, [page, trip])
   useEffect(() => {
     if (!message) return
     const timer = setTimeout(() => setMessage(''), 3200)
@@ -304,6 +304,14 @@ function App() {
               일정 조율로 이동
             </a>
           </div>
+        ) : trip ? (
+          me ? (
+            <Suspense fallback={<p role="status">여행 가안 불러오는 중</p>}>
+              <Trip key={meeting.id} member={me} />
+            </Suspense>
+          ) : (
+            <Gate title="여행 가안" desc="가입 승인을 받은 멤버만 여행 일정과 숙소 정보 열람 가능" />
+          )
         ) : page === 'schedule' ? (
           <Schedule action={sub} />
         ) : page === 'rules' ? (
