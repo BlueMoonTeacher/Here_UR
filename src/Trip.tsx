@@ -28,6 +28,19 @@ function Timeline({ plan }: { plan: TripPlan }) {
         <h2>전체 일정</h2>
         <span className="muted small">{plan.drive?.seating ?? '승용차 이동 기준'}</span>
       </div>
+      {plan.drive?.routes && (
+        <dl className="trip-routes" aria-label="멤버별 이동과 합류">
+          {plan.drive.routes.map(({ name, detail, status }) => (
+            <div key={name}>
+              <dt>{name}</dt>
+              <dd>
+                {status && <strong>{status}</strong>}
+                {detail}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {plan.days.map(({ date, events }, index) => (
         <div key={date} className="trip-day">
           <h3>
@@ -35,18 +48,25 @@ function Timeline({ plan }: { plan: TripPlan }) {
             <time dateTime={date}>{shortDate(date)}</time>
           </h3>
           <ol>
-            {events.map(({ time, label }) => (
-              <li key={time}>
-                <time dateTime={date + 'T' + time + '+09:00'}>{time}</time>
-                <span>{label}</span>
+            {events.map(({ time, label, note }) => (
+              <li key={time + label}>
+                {/^\d{2}:\d{2}$/.test(time) ? (
+                  <time dateTime={date + 'T' + time + '+09:00'}>{time}</time>
+                ) : (
+                  <b className="trip-when">{time}</b>
+                )}
+                <span>
+                  {label}
+                  {note && <small>{note}</small>}
+                </span>
               </li>
             ))}
           </ol>
         </div>
       ))}
-      {plan.drive && (
+      {!!plan.drive?.notes.length && (
         <div className="trip-drive">
-          <h3>차량 이동 안내</h3>
+          <h3>출발 전 확인 사항</h3>
           {plan.drive.notes.map((note) => (
             <p key={note}>{note}</p>
           ))}
@@ -322,7 +342,7 @@ function Shopping({ plan, supplies }: { plan: TripPlan; supplies: Supplies }) {
       <div className="listing">
         <div className="between wrap">
           <h2>장보기 예비 목록</h2>
-          <span className="muted small">{plan.stay.capacity}인 기준</span>
+          <span className="muted small">{plan.shoppingBasis ?? plan.stay.capacity + '인 기준'}</span>
         </div>
         {supplies ? (
           <p className="muted small">

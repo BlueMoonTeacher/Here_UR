@@ -70,7 +70,7 @@ export interface HomeSupply {
 export interface TripPlan {
   destination: string
   start: string
-  days: { date: string; events: { time: string; label: string }[] }[]
+  days: { date: string; events: { time: string; label: string; note?: string }[] }[]
   stay: {
     name: string
     room: string
@@ -86,9 +86,14 @@ export interface TripPlan {
     detail: string
   }
   route: string
-  drive?: { seating: string; notes: string[] }
+  drive?: {
+    seating: string
+    routes?: { name: string; detail: string; status?: string }[]
+    notes: string[]
+  }
   stores: { name: string; address: string; note: string; phone?: string; source?: string }[]
   shopping: (Supply & { team?: string })[]
+  shoppingBasis?: string
   fromHome?: Supply[]
   supplyItems?: Record<string, HomeSupply>
   packing: string[]

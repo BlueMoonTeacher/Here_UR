@@ -80,6 +80,7 @@ async function seedTrip(browser) {
       {
         date: '2027-01-09',
         events: [
+          { time: '오전', label: '차량 픽업', note: '합류 시각 미정' },
           { time: '12:00', label: '예시역 집결' },
           { time: '15:00', label: '체크인' },
         ],
@@ -108,7 +109,15 @@ async function seedTrip(browser) {
       detail: 'https://www.myrealtrip.com/test',
     },
     route: '예시 길',
-    drive: { seating: '차량 2대 · 3명씩', notes: ['출발 준비', '주차 확인'] },
+    drive: {
+      seating: '차량 2대',
+      routes: [
+        { name: '김모임', detail: '동행자 픽업' },
+        { name: '이친구', detail: '참석 시 합류', status: '참석 미정' },
+      ],
+      notes: ['출발 준비', '주차 확인'],
+    },
+    shoppingBasis: '인원에 따라 수량 조정',
     stores: [{ name: '예시마트', address: '예시로 2', note: '예시 추천' }],
     shopping: [
       { team: '1호차 · 구이', name: '고기', items: '삼겹살, 소금' },
@@ -279,10 +288,14 @@ async function tripFlow(a, b) {
     await plan.getByText('1월 9일 일정으로 예정').first().waitFor()
     await plan.getByText('테스트펜션').first().waitFor()
     const events = await plan.locator('.trip-timeline li').allInnerTexts()
-    assert.equal(events.length, 3)
-    assert.match(events[0], /12:00[\s\S]*예시역 집결/)
-    assert.match(events[1], /15:00[\s\S]*체크인/)
-    assert.match(events[2], /11:00[\s\S]*퇴실/)
+    assert.equal(events.length, 4)
+    assert.match(events[0], /오전[\s\S]*차량 픽업[\s\S]*합류 시각 미정/)
+    assert.match(events[1], /12:00[\s\S]*예시역 집결/)
+    assert.match(events[2], /15:00[\s\S]*체크인/)
+    assert.match(events[3], /11:00[\s\S]*퇴실/)
+    assert.equal(await plan.locator('.trip-day li time').count(), 3)
+    assert.match(await plan.locator('.trip-routes').innerText(), /이친구[\s\S]*참석 미정/)
+    assert.match(await plan.locator('#trip-shopping').innerText(), /인원에 따라 수량 조정/)
     // Only the recorded booking charge belongs in the plan, not estimated dues or shopping costs.
     assert.doesNotMatch(
       (await plan.textContent()).replace('123,456원', ''),

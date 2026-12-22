@@ -28,6 +28,34 @@
 .trip-shortcuts {
   display: none;
 }
+.trip-routes {
+  margin: 16px 0 0;
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: var(--paper);
+}
+.trip-routes > div {
+  display: grid;
+  grid-template-columns: 3.5em 1fr;
+  gap: 12px;
+  padding: 10px 0;
+  font-size: 15px;
+}
+.trip-routes > div + div {
+  border-top: 1px solid var(--line);
+}
+.trip-routes dt {
+  margin: 0;
+  font-size: inherit;
+  color: var(--accent-strong);
+}
+.trip-routes dd {
+  line-height: 1.5;
+}
+.trip-routes strong {
+  margin-right: 7px;
+  color: var(--ink);
+}
 .trip-day h3 {
   display: flex;
   gap: 12px;
@@ -53,11 +81,24 @@
   gap: 10px;
   font-weight: 550;
 }
-.trip-day li time {
+.trip-day li time,
+.trip-when {
   font-variant-numeric: tabular-nums;
   font-weight: 610;
   padding: 8px 0;
   color: var(--muted);
+}
+.trip-when {
+  font-size: 14px;
+  line-height: 24px;
+}
+.trip-day li small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 450;
+  line-height: 1.5;
 }
 .trip-day li span {
   position: relative;
