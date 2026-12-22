@@ -8,6 +8,13 @@ const errors = []
 const firstTitle = '27년 제 1회 정기 모임'
 const tripPath = '#schedule/trip/2027-01'
 const tripPhoto = 'https://yaimg.yanolja.com/trip-test.jpg'
+const privateBooking = {
+  number: '0012345678901234',
+  guestName: '김예시',
+  phone: '010-0000-0000',
+  relayPhone: '0503-0000-0000',
+  paymentMethod: '예시페이',
+}
 let page
 let server
 const shot = async (p, name) => {
@@ -86,6 +93,14 @@ async function seedTrip(browser) {
       capacity: 6,
       checkIn: '15:00',
       checkOut: '11:00',
+      booking: {
+        arrival: '2027-01-09',
+        departure: '2027-01-10',
+        baseGuests: 6,
+        visit: '차량 방문',
+        paid: 123456,
+        cancelBefore: '2027-01-04T00:00:00+09:00',
+      },
       features: ['예시 시설'],
       notes: ['예시 안내'],
       photo: tripPhoto,
@@ -93,18 +108,24 @@ async function seedTrip(browser) {
       detail: 'https://www.myrealtrip.com/test',
     },
     route: '예시 길',
+    drive: { seating: '차량 2대 · 3명씩', notes: ['출발 준비', '주차 확인'] },
     stores: [{ name: '예시마트', address: '예시로 2', note: '예시 추천' }],
-    shopping: [{ name: '고기', items: '삼겹살' }],
+    shopping: [
+      { team: '1호차 · 구이', name: '고기', items: '삼겹살' },
+      { team: '2호차 · 야식', name: '간식', items: '과자' },
+    ],
+    fromHome: [{ name: '양념', items: '소금, 후추' }],
     packing: ['수건 2장', '칫솔'],
     supplied: '텐트',
   })
   await emulatorDoc('tripPlans/2027-01', fixture.mapValue.fields)
+  await emulatorDoc('tripPlans/2027-01/private/booking', encode(privateBooking).mapValue.fields)
   const guest = (page = await browser.newPage({ locale: 'ko-KR' }))
   await guest.goto(url + tripPath)
   await guest.locator('.gate h2').getByText('여행 가안', { exact: true }).waitFor()
   await guest.locator('.gate button.google:enabled').waitFor()
   assert.equal(await guest.locator('.trip-plan').count(), 0)
-  assert.doesNotMatch(await guest.locator('main').textContent(), /테스트펜션|예시역 집결/)
+  assert.doesNotMatch(await guest.locator('main').textContent(), /테스트펜션|예시역 집결|예약 완료|123,456원/)
   await guest.close()
 }
 
@@ -145,6 +166,31 @@ async function openResponses(p) {
   await p.locator('.attendance').waitFor()
 }
 
+async function checkBooking(p, owner) {
+  const stay = p.locator('#trip-stay')
+  await stay.getByText('예약 완료', { exact: true }).waitFor()
+  const summary = await stay.innerText()
+  assert.match(summary, /1월 9일[\s\S]*15:00/)
+  assert.match(summary, /1월 10일[\s\S]*11:00/)
+  assert.match(summary, /차량 방문/)
+  assert.match(summary, /123,456원/)
+  assert.match(summary, /1월 4일 \(월\)\s*00:00 전/)
+  const button = p.getByRole('button', { name: '예약 상세 보기', exact: true })
+  assert.equal(await button.count(), owner ? 1 : 0)
+  const html = await p.locator('main').innerHTML()
+  for (const value of Object.values(privateBooking)) assert(!html.includes(value))
+  if (!owner) return
+  await button.click()
+  const dialog = p.getByRole('dialog')
+  await dialog.getByText(privateBooking.number).waitFor()
+  const details = await dialog.innerText()
+  for (const value of Object.values(privateBooking)) assert(details.includes(value))
+  await shot(p, 'trip-booking-owner')
+  await dialog.getByRole('button', { name: '닫기', exact: true }).click()
+  await dialog.waitFor({ state: 'detached' })
+  assert(!(await p.locator('main').innerHTML()).includes(privateBooking.number))
+}
+
 async function tripFlow(a, b) {
   for (const p of [a, b]) {
     page = p
@@ -168,9 +214,14 @@ async function tripFlow(a, b) {
     assert.match(events[0], /12:00[\s\S]*예시역 집결/)
     assert.match(events[1], /15:00[\s\S]*체크인/)
     assert.match(events[2], /11:00[\s\S]*퇴실/)
-    assert.doesNotMatch(await plan.textContent(), /회비|계비|예산|비용|₩|[\d,]+\s*원/)
+    // Only the recorded booking charge belongs in the plan, not estimated dues or shopping costs.
+    assert.doesNotMatch(
+      (await plan.textContent()).replace('123,456원', ''),
+      /회비|계비|예산|비용|₩|[\d,]+\s*원/,
+    )
     await p.locator('.toast').waitFor({ state: 'hidden' })
     await shot(p, p === a ? 'trip-desktop' : 'trip-mobile')
+    await checkBooking(p, p === a)
     if (p === b) {
       await plan.getByRole('button', { name: '숙소', exact: true }).click()
       const map = plan.locator('#trip-stay').getByRole('link', { name: '네이버 지도' })
@@ -179,9 +230,12 @@ async function tripFlow(a, b) {
         'https://map.naver.com/p/search/' + encodeURIComponent('예시로 1'),
       )
       await plan.getByRole('button', { name: '장보기', exact: true }).click()
-      await plan.getByText('장보기 목록', { exact: false }).click()
-      await plan.getByText('삼겹살').waitFor()
+      for (const text of ['장보기 예비 목록', '1호차 · 구이', '2호차 · 야식', '삼겹살', '과자']) {
+        await plan.getByText(text).first().waitFor()
+      }
       await plan.getByRole('button', { name: '준비물', exact: true }).click()
+      await plan.getByText('집에서 챙길 것').first().waitFor()
+      await plan.getByText('소금, 후추').first().waitFor()
       await plan.getByLabel('수건 2장').check()
       await p.reload()
       await plan.getByLabel('수건 2장').waitFor()

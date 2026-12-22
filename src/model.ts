@@ -36,6 +36,30 @@ export interface MeetingData {
   confirmed: string | null
 }
 
+// Stay dates are the ones on the receipt, independent of calendar edits.
+export interface StayBooking {
+  arrival: string
+  departure: string
+  baseGuests: number
+  visit: string
+  paid: number
+  cancelBefore: string // ISO 8601, including the property's local offset
+}
+
+// Stored separately from the member-readable trip plan.
+export interface PrivateBooking {
+  number: string
+  guestName: string
+  phone: string
+  relayPhone: string
+  paymentMethod: string
+}
+
+export interface Supply {
+  name: string
+  items: string
+}
+
 export interface TripPlan {
   destination: string
   start: string
@@ -47,6 +71,7 @@ export interface TripPlan {
     capacity: number
     checkIn: string
     checkOut: string
+    booking?: StayBooking
     features: string[]
     notes: string[]
     photo: string
@@ -54,8 +79,10 @@ export interface TripPlan {
     detail: string
   }
   route: string
+  drive?: { seating: string; notes: string[] }
   stores: { name: string; address: string; note: string; phone?: string; source?: string }[]
-  shopping: { name: string; items: string }[]
+  shopping: (Supply & { team?: string })[]
+  fromHome?: Supply[]
   packing: string[]
   shared?: string
   supplied: string

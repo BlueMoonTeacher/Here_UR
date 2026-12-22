@@ -194,6 +194,52 @@ test('only approved members can get the January trip plan, with no listing or cl
   }
 })
 
+test('only the configured, admitted owner can get the private January booking', async () => {
+  await setUpGroup()
+  const plan = 'tripPlans/2027-01'
+  const path = plan + '/private/booking'
+  const booking = {
+    number: 'test-only',
+    guestName: '테스트',
+    phone: 'test-phone',
+    relayPhone: 'test-relay',
+    paymentMethod: 'test-payment',
+  }
+  const owner = admin.firestore()
+  const friend = member.firestore()
+  for (const db of [owner, friend]) await assertFails(setDoc(doc(db, path), booking))
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), path), booking)
+  })
+  await assertFails(getDoc(doc(owner, path))) // No orphaned bookings.
+  const summary = { stay: { booking: { amount: 12345 } } }
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), plan), summary)
+    await setDoc(doc(context.firestore(), 'tripPlans/2027-08'), summary)
+  })
+  await setDoc(doc(guest.firestore(), 'requests/guest'), { name: '김대기', email: email('guest') })
+  assert.deepEqual((await assertSucceeds(getDoc(doc(friend, plan)))).data(), summary)
+  assert.deepEqual((await assertSucceeds(getDoc(doc(owner, path)))).data(), booking)
+  for (const context of [
+    env.unauthenticatedContext(),
+    guest,
+    member,
+    account('leader', { email: email('other') }),
+    account('friend', { email: email('leader') }),
+    account('leader', { email_verified: false }),
+    account('leader', { firebase: { sign_in_provider: 'password' } }),
+  ]) {
+    await assertFails(getDoc(doc(context.firestore(), path)))
+  }
+  for (const db of [owner, friend]) {
+    await assertFails(getDocs(collection(db, plan + '/private')))
+    await assertFails(getDoc(doc(db, plan + '/private/other')))
+    await assertFails(getDoc(doc(db, 'tripPlans/2027-08/private/booking')))
+    await assertFails(updateDoc(doc(db, path), { number: 'modified' }))
+    await assertFails(deleteDoc(doc(db, path)))
+  }
+})
+
 test('only January 2027 remains writable through the original month paths', async () => {
   await setUpGroup()
   const db = member.firestore()

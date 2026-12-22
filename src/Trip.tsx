@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { getTripPlan } from './data'
+import { getPrivateBooking, getTripPlan } from './data'
 import { Icon } from './icons'
-import type { Member, TripPlan } from './model'
+import type { Member, PrivateBooking, StayBooking, Supply, TripPlan } from './model'
 import { shortDate } from './schedule'
-import { errorMessage, share, useGroup } from './ui'
+import { errorMessage, Modal, share, useAction, useGroup } from './ui'
 import './trip.css'
 
 function External({ href, children }: { href: string; children: ReactNode }) {
@@ -25,7 +25,7 @@ function Timeline({ plan }: { plan: TripPlan }) {
     <section className="panel pad trip-timeline" id="trip-days" tabIndex={-1}>
       <div className="between wrap">
         <h2>전체 일정</h2>
-        <span className="muted small">승용차 이동 기준</span>
+        <span className="muted small">{plan.drive?.seating ?? '승용차 이동 기준'}</span>
       </div>
       {plan.days.map(({ date, events }, index) => (
         <div key={date} className="trip-day">
@@ -43,12 +43,118 @@ function Timeline({ plan }: { plan: TripPlan }) {
           </ol>
         </div>
       ))}
+      {plan.drive && (
+        <div className="trip-drive">
+          <h3>차량 이동 안내</h3>
+          {plan.drive.notes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+        </div>
+      )}
     </section>
   )
 }
 
+function OwnerBooking({ stay }: { stay: TripPlan['stay'] }) {
+  const { meeting } = useGroup()
+  const { run, waiting, error } = useAction()
+  const [detail, setDetail] = useState<PrivateBooking | null>(null)
+  const [copied, setCopied] = useState(false)
+  async function copyNumber(number: string) {
+    try {
+      await navigator.clipboard.writeText(number)
+      setCopied(true)
+    } catch {
+      window.prompt('예약번호 복사', number)
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="secondary full booking-open"
+        disabled={waiting}
+        onClick={() =>
+          run(async () => {
+            setCopied(false)
+            setDetail(await getPrivateBooking(meeting.id))
+          })
+        }
+      >
+        {waiting ? '예약 정보 불러오는 중' : '예약 상세 보기'}
+        <Icon name="right" size={16} />
+      </button>
+      {error}
+      {detail && (
+        <Modal title="숙소 예약 상세" close={() => setDetail(null)}>
+          <h3>{stay.name}</h3>
+          <p className="muted small">{stay.room} · 모임장 전용</p>
+          <dl className="booking-facts">
+            <div>
+              <dt>예약번호</dt>
+              <dd>{detail.number}</dd>
+            </div>
+            <div>
+              <dt>이용자</dt>
+              <dd>{detail.guestName}</dd>
+            </div>
+            <div>
+              <dt>휴대폰 번호</dt>
+              <dd>{detail.phone}</dd>
+            </div>
+            <div>
+              <dt>안심 번호</dt>
+              <dd>{detail.relayPhone}</dd>
+            </div>
+            <div>
+              <dt>결제 수단</dt>
+              <dd>{detail.paymentMethod}</dd>
+            </div>
+          </dl>
+          <button className="primary full" onClick={() => copyNumber(detail.number)} aria-live="polite">
+            {copied ? '예약번호 복사 완료' : '예약번호 복사'}
+          </button>
+        </Modal>
+      )}
+    </>
+  )
+}
+
+function BookingSummary({ booking, capacity }: { booking: StayBooking; capacity: number }) {
+  const { cancelBefore } = booking
+  return (
+    <dl className="booking-facts">
+      <div>
+        <dt>객실 인원</dt>
+        <dd>
+          기준 {booking.baseGuests}명 · 최대 {capacity}명
+        </dd>
+      </div>
+      <div>
+        <dt>방문 방식</dt>
+        <dd>{booking.visit}</dd>
+      </div>
+      <div>
+        <dt>숙박 결제액</dt>
+        <dd>
+          <strong>{booking.paid.toLocaleString('ko-KR')}원</strong>
+        </dd>
+      </div>
+      <div>
+        <dt>무료 취소 기한</dt>
+        <dd>
+          <time dateTime={cancelBefore}>
+            {shortDate(cancelBefore.slice(0, 10))} {cancelBefore.slice(11, 16)} 전
+          </time>
+        </dd>
+      </div>
+    </dl>
+  )
+}
+
 function Lodging({ stay }: { stay: TripPlan['stay'] }) {
-  const { notify } = useGroup()
+  const { notify, me } = useGroup()
+  const { booking } = stay
   const [noPhoto, setNoPhoto] = useState(false)
   async function copyAddress() {
     try {
@@ -71,7 +177,10 @@ function Lodging({ stay }: { stay: TripPlan['stay'] }) {
         </a>
       )}
       <div className="pad">
-        <p className="accent small">{stay.room}</p>
+        <div className="between wrap">
+          <p className="accent small">{stay.room}</p>
+          {booking && <span className="tag">예약 완료</span>}
+        </div>
         <h2>{stay.name}</h2>
         <p>{stay.address}</p>
         <div className="trip-links">
@@ -82,16 +191,28 @@ function Lodging({ stay }: { stay: TripPlan['stay'] }) {
         </div>
         <div className="trip-times">
           <span>
-            체크인 <b>{stay.checkIn}</b>
+            체크인
+            {booking && <time dateTime={booking.arrival}>{shortDate(booking.arrival)}</time>}
+            <b>{stay.checkIn}</b>
           </span>
           <span>
-            체크아웃 <b>{stay.checkOut}</b>
+            체크아웃
+            {booking && <time dateTime={booking.departure}>{shortDate(booking.departure)}</time>}
+            <b>{stay.checkOut}</b>
           </span>
         </div>
-        <p className="trip-limit">
-          <strong>최대 {stay.capacity}명</strong> · 추가 방문객 입실 불가
-        </p>
+        {booking ? (
+          <>
+            <BookingSummary booking={booking} capacity={stay.capacity} />
+            {me?.isOwner && <OwnerBooking stay={stay} />}
+          </>
+        ) : (
+          <p className="trip-limit">
+            <strong>최대 {stay.capacity}명</strong> · 추가 방문객 입실 불가
+          </p>
+        )}
         <ul>
+          {booking && <li>추가 방문객 입실 불가</li>}
           {stay.features.map((text) => (
             <li key={text}>{text}</li>
           ))}
@@ -133,8 +254,40 @@ function Store({ store }: { store: TripPlan['stores'][number] }) {
   )
 }
 
+function SupplyList({ title, rows }: { title: string; rows: Supply[] }) {
+  const { notify } = useGroup()
+  async function copy() {
+    const lines = [title, ...rows.map((row) => row.name + ' · ' + row.items)].join('\n')
+    try {
+      await navigator.clipboard.writeText(lines)
+      notify(title + ' 목록 복사 완료')
+    } catch {
+      window.prompt('목록 복사', lines)
+    }
+  }
+  return (
+    <div className="trip-supplies">
+      <div className="between">
+        <h3>{title}</h3>
+        <button className="link" aria-label={title + ' 목록 복사'} onClick={copy}>
+          목록 복사
+        </button>
+      </div>
+      <dl>
+        {rows.map(({ name, items }) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{items}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+
 function Shopping({ plan }: { plan: TripPlan }) {
   const [main, ...alternatives] = plan.stores
+  const teams = [...new Set(plan.shopping.map((item) => item.team))]
   return (
     <section className="panel pad" id="trip-shopping" tabIndex={-1}>
       <h2>장보기 동선</h2>
@@ -143,23 +296,26 @@ function Shopping({ plan }: { plan: TripPlan }) {
       <Store store={main} />
       {alternatives.length > 0 && (
         <details className="trip-more">
-          <summary>다른 장보기 장소 {alternatives.length}곳</summary>
+          <summary>숙소 인근·이동 경로 내 대안 {alternatives.length}곳</summary>
           {alternatives.map((store) => (
             <Store key={store.address} store={store} />
           ))}
         </details>
       )}
-      <details className="trip-more">
-        <summary>장보기 목록 · {plan.stay.capacity}인 기준</summary>
-        <dl>
-          {plan.shopping.map(({ name, items }) => (
-            <div key={name}>
-              <dt>{name}</dt>
-              <dd>{items}</dd>
-            </div>
-          ))}
-        </dl>
-      </details>
+      <div className="listing">
+        <div className="between wrap">
+          <h2>장보기 예비 목록</h2>
+          <span className="muted small">{plan.stay.capacity}인 기준</span>
+        </div>
+        {plan.fromHome && <p className="muted small">집에서 가져온 품목은 빼고 구매</p>}
+        {teams.map((team) => (
+          <SupplyList
+            key={team ?? 'all'}
+            title={team ?? '구매 품목'}
+            rows={plan.shopping.filter((item) => item.team === team)}
+          />
+        ))}
+      </div>
     </section>
   )
 }
@@ -189,7 +345,14 @@ function Packing({ plan, uid }: { plan: TripPlan; uid: string }) {
   }
   return (
     <section className="panel pad trip-packing" id="trip-packing" tabIndex={-1}>
-      <div className="between">
+      {plan.fromHome && (
+        <>
+          <h2>집에서 챙길 것</h2>
+          <p className="muted small">출발 전 담당자 확인 · {plan.stay.capacity}인분만 소분</p>
+          <SupplyList title="조미료와 공용 준비물" rows={plan.fromHome} />
+        </>
+      )}
+      <div className={plan.fromHome ? 'between listing' : 'between'}>
         <h2>개인 준비물</h2>
         <span className="accent" aria-live="polite">
           {count} / {plan.packing.length}

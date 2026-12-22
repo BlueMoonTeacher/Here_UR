@@ -27,6 +27,7 @@ import {
   type Member,
   type MeetingData,
   type Response,
+  type PrivateBooking,
   type TripPlan,
 } from './model'
 import { firstMeeting, inMeeting, meetingMonths, validateMeeting } from './schedule'
@@ -201,6 +202,12 @@ export async function getTripPlan(id: string) {
   if (id !== firstMeeting.id) return null
   const snap = await getDocFromServer(doc(db, 'tripPlans', id))
   return snap.exists() ? (snap.data() as TripPlan) : null
+}
+
+export async function getPrivateBooking(id: string) {
+  const snap = await getDocFromServer(doc(db, 'tripPlans', id, 'private', 'booking'))
+  if (!snap.exists()) throw new Error('등록된 예약 상세 정보 없음')
+  return snap.data() as PrivateBooking
 }
 
 // Keep the January 2027 responses and confirmation in their original documents.
