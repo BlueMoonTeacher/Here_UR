@@ -210,6 +210,41 @@ export async function getPrivateBooking(id: string) {
   return snap.data() as PrivateBooking
 }
 
+export function watchSupplyClaims(
+  meetingId: string,
+  next: (claims: Map<string, string> | null) => void,
+  error: OnError,
+) {
+  return onSnapshot(
+    collection(db, 'tripPlans', meetingId, 'claims'),
+    { includeMetadataChanges: true },
+    (snapshot) => {
+      if (snapshot.metadata.hasPendingWrites) return
+      // An empty offline cache does not mean every item is unclaimed.
+      next(snapshot.metadata.fromCache ? null : new Map(snapshot.docs.map((d) => [d.id, d.get('uid')])))
+    },
+    error,
+  )
+}
+
+export async function setSupplyClaim(meetingId: string, itemId: string, take: boolean) {
+  const { uid } = currentUser()
+  const ref = doc(db, 'tripPlans', meetingId, 'claims', itemId)
+  await runTransaction(db, async (tx) => {
+    const current = await tx.get(ref)
+    if (take) {
+      if (current.exists()) {
+        if (current.get('uid') === uid) return
+        throw new Error('다른 멤버가 먼저 맡은 품목')
+      }
+      tx.set(ref, { uid })
+    } else if (current.exists()) {
+      if (current.get('uid') !== uid) throw new Error('본인이 맡은 품목만 해제 가능')
+      tx.delete(ref)
+    }
+  })
+}
+
 // Keep the January 2027 responses and confirmation in their original documents.
 function meetingRef(meeting: Meeting) {
   if (meeting.id === firstMeeting.id) return doc(db, 'months', firstMeeting.id)

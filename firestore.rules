@@ -11,6 +11,9 @@ rules_version = '2';
 // tripPlans/2027-01/private/booking is for the configured owner only:
 // {number, guestName, phone, relayPhone, paymentMethod} (all strings).
 // Both documents are provisioned via IAM, with no client writes or listing.
+// tripPlans/2027-01/claims/{itemId} {uid: string} reserves one supply for a member.
+// itemId is a stable key of the plan's supplyItems map ({group, label, order}).
+// Members may release only their own claims. No updates or transfers.
 // meetings/{id} {title, start, end, confirmed, createdAt} has an immutable,
 // inclusive date range. The owner may only update confirmed (YYYY-MM-DD or null).
 // meetings/{id}/responses/{uid}_{YYYY-MM} {uid, month, days: {DD: reason}}.
@@ -174,6 +177,22 @@ service cloud.firestore {
       match /private/booking {
         allow get: if meetingId == '2027-01' && isAdmin()
           && exists(/databases/$(database)/documents/tripPlans/$(meetingId));
+      }
+
+      match /claims/{itemId} {
+        function canAccessClaims() {
+          return meetingId == '2027-01' && isMember()
+            && exists(/databases/$(database)/documents/tripPlans/$(meetingId));
+        }
+        function validClaim(data) {
+          let items = get(/databases/$(database)/documents/tripPlans/$(meetingId)).data.get('supplyItems', {});
+          return fields(['uid']) && validUid(data.uid) && uidUnchanged()
+            && itemId.size() <= 40 && itemId.matches('[a-z0-9]+(-[a-z0-9]+)*')
+            && items is map && itemId in items;
+        }
+        allow read: if canAccessClaims();
+        allow create: if canAccessClaims() && validClaim(request.resource.data);
+        allow delete: if canAccessClaims() && isOwner(resource.data.uid);
       }
     }
 

@@ -316,6 +316,77 @@
   color: var(--muted);
   margin-top: 4px;
 }
+.trip-provided {
+  display: block;
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--accent-strong);
+  font-weight: 580;
+}
+.trip-shared .link {
+  min-height: 40px;
+}
+.claim-summary {
+  margin: 12px 0 6px;
+  font-size: 14px;
+}
+.claim-summary b {
+  color: var(--accent-strong);
+}
+.claim-modes {
+  display: flex;
+  padding: 4px;
+  background: var(--subtle);
+  border-radius: 12px;
+}
+.claim-modes button {
+  flex: 1;
+  min-height: 38px;
+  font-size: 14px;
+  font-weight: 640;
+  color: var(--muted);
+  border-radius: 9px;
+}
+.claim-modes [aria-pressed='true'] {
+  color: white;
+  background: var(--accent);
+}
+.claim-group h3 {
+  margin: 20px 0 3px;
+  color: var(--accent-strong);
+  font-size: 15px;
+}
+.claim-row {
+  display: grid;
+  grid-template-columns: auto 1fr fit-content(36%);
+  gap: 10px;
+  align-items: center;
+  min-height: 46px;
+  padding: 9px 0;
+  cursor: pointer;
+  font-weight: 560;
+  scroll-margin-block: 124px 90px;
+}
+.claim-row + .claim-row {
+  border-top: 1px solid var(--line);
+}
+.claim-row span:last-child {
+  text-align: right;
+  font-size: 14px;
+}
+.claim-row:has(:disabled) {
+  cursor: default;
+}
+.claim-empty {
+  text-align: center;
+  padding: 30px 0 14px;
+}
+@media (min-width: 881px) {
+  .trip-shared {
+    grid-column: 2;
+    grid-row: 2 / span 2;
+  }
+}
 @media (max-width: 880px) {
   .trip-grid {
     grid-template-columns: 1fr;

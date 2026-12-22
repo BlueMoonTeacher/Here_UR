@@ -60,6 +60,13 @@ export interface Supply {
   items: string
 }
 
+export interface HomeSupply {
+  group: string
+  label: string
+  order: number
+  replaces?: string
+}
+
 export interface TripPlan {
   destination: string
   start: string
@@ -83,6 +90,7 @@ export interface TripPlan {
   stores: { name: string; address: string; note: string; phone?: string; source?: string }[]
   shopping: (Supply & { team?: string })[]
   fromHome?: Supply[]
+  supplyItems?: Record<string, HomeSupply>
   packing: string[]
   shared?: string
   supplied: string

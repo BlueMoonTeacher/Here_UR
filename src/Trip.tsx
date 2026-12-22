@@ -3,6 +3,7 @@ import { getPrivateBooking, getTripPlan } from './data'
 import { Icon } from './icons'
 import type { Member, PrivateBooking, StayBooking, Supply, TripPlan } from './model'
 import { shortDate } from './schedule'
+import SharedSupplies, { shoppingRows, useSupplies, type Supplies } from './SharedSupplies'
 import { errorMessage, Modal, share, useAction, useGroup } from './ui'
 import './trip.css'
 
@@ -254,10 +255,20 @@ function Store({ store }: { store: TripPlan['stores'][number] }) {
   )
 }
 
-function SupplyList({ title, rows }: { title: string; rows: Supply[] }) {
+function SupplyList({
+  title,
+  rows,
+  ready = true,
+}: {
+  title: string
+  rows: (Supply & { provided?: string[] })[]
+  ready?: boolean
+}) {
   const { notify } = useGroup()
   async function copy() {
-    const lines = [title, ...rows.map((row) => row.name + ' · ' + row.items)].join('\n')
+    const lines = [title, ...rows.filter((row) => row.items).map((row) => row.name + ' · ' + row.items)].join(
+      '\n',
+    )
     try {
       await navigator.clipboard.writeText(lines)
       notify(title + ' 목록 복사 완료')
@@ -269,15 +280,20 @@ function SupplyList({ title, rows }: { title: string; rows: Supply[] }) {
     <div className="trip-supplies">
       <div className="between">
         <h3>{title}</h3>
-        <button className="link" aria-label={title + ' 목록 복사'} onClick={copy}>
+        <button className="link" aria-label={title + ' 목록 복사'} onClick={copy} disabled={!ready}>
           목록 복사
         </button>
       </div>
       <dl>
-        {rows.map(({ name, items }) => (
+        {rows.map(({ name, items, provided }) => (
           <div key={name}>
             <dt>{name}</dt>
-            <dd>{items}</dd>
+            <dd>
+              {items}
+              {!!provided?.length && (
+                <span className="trip-provided">집에서 준비 · {provided.join(', ')}</span>
+              )}
+            </dd>
           </div>
         ))}
       </dl>
@@ -285,9 +301,10 @@ function SupplyList({ title, rows }: { title: string; rows: Supply[] }) {
   )
 }
 
-function Shopping({ plan }: { plan: TripPlan }) {
+function Shopping({ plan, supplies }: { plan: TripPlan; supplies: Supplies }) {
   const [main, ...alternatives] = plan.stores
-  const teams = [...new Set(plan.shopping.map((item) => item.team))]
+  const rows = shoppingRows(plan.shopping, supplies)
+  const teams = [...new Set(rows.map((item) => item.team))]
   return (
     <section className="panel pad" id="trip-shopping" tabIndex={-1}>
       <h2>장보기 동선</h2>
@@ -307,12 +324,21 @@ function Shopping({ plan }: { plan: TripPlan }) {
           <h2>장보기 예비 목록</h2>
           <span className="muted small">{plan.stay.capacity}인 기준</span>
         </div>
-        {plan.fromHome && <p className="muted small">집에서 가져온 품목은 빼고 구매</p>}
+        {supplies ? (
+          <p className="muted small">
+            {supplies.ready
+              ? '집에서 준비하는 품목은 구매 목록에서 자동 제외'
+              : '담당자 확인 전 전체 예비 목록'}
+          </p>
+        ) : (
+          plan.fromHome && <p className="muted small">집에서 가져온 품목은 빼고 구매</p>
+        )}
         {teams.map((team) => (
           <SupplyList
             key={team ?? 'all'}
             title={team ?? '구매 품목'}
-            rows={plan.shopping.filter((item) => item.team === team)}
+            rows={rows.filter((item) => item.team === team)}
+            ready={supplies?.ready}
           />
         ))}
       </div>
@@ -344,15 +370,19 @@ function Packing({ plan, uid }: { plan: TripPlan; uid: string }) {
     }
   }
   return (
-    <section className="panel pad trip-packing" id="trip-packing" tabIndex={-1}>
-      {plan.fromHome && (
+    <section
+      className="panel pad trip-packing"
+      id={plan.supplyItems ? 'trip-personal' : 'trip-packing'}
+      tabIndex={-1}
+    >
+      {!plan.supplyItems && plan.fromHome && (
         <>
           <h2>집에서 챙길 것</h2>
           <p className="muted small">출발 전 담당자 확인 · {plan.stay.capacity}인분만 소분</p>
           <SupplyList title="조미료와 공용 준비물" rows={plan.fromHome} />
         </>
       )}
-      <div className={plan.fromHome ? 'between listing' : 'between'}>
+      <div className={!plan.supplyItems && plan.fromHome ? 'between listing' : 'between'}>
         <h2>개인 준비물</h2>
         <span className="accent" aria-live="polite">
           {count} / {plan.packing.length}
@@ -367,7 +397,7 @@ function Packing({ plan, uid }: { plan: TripPlan; uid: string }) {
           </label>
         ))}
       </div>
-      {plan.shared && (
+      {!plan.supplyItems && plan.shared && (
         <>
           <h3>함께 챙길 것</h3>
           <p>{plan.shared}</p>
@@ -394,6 +424,7 @@ function jump(id: string) {
 export default function Trip({ member }: { member: Member }) {
   const { meeting, data, notify } = useGroup()
   const [plan, setPlan] = useState<TripPlan | null>()
+  const supplies = useSupplies(meeting.id, plan)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   useEffect(() => {
@@ -466,7 +497,10 @@ export default function Trip({ member }: { member: Member }) {
           <div className="trip-grid">
             <Timeline plan={plan} />
             <Lodging stay={plan.stay} />
-            <Shopping plan={plan} />
+            <Shopping plan={plan} supplies={supplies} />
+            {supplies && (
+              <SharedSupplies supplies={supplies} member={member} personal={() => jump('personal')} />
+            )}
             <Packing plan={plan} uid={member.uid} />
           </div>
         </>

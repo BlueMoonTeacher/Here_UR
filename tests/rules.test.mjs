@@ -240,6 +240,94 @@ test('only the configured, admitted owner can get the private January booking', 
   }
 })
 
+const trip = 'tripPlans/2027-01'
+const claims = trip + '/claims'
+
+async function seedSupplies(ids, path = trip) {
+  const supplyItems = Object.fromEntries(
+    ids.map((id, order) => [id, { group: 'test', label: '품목 ' + order, order }]),
+  )
+  await env.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), path), { supplyItems })
+  })
+}
+
+test('supply claims require membership, the correct trip and a live parent', async () => {
+  await setUpGroup()
+  const db = member.firestore()
+  const salt = doc(db, claims, 'salt')
+  await assertFails(getDoc(salt))
+  await assertFails(getDocs(collection(db, claims)))
+  await assertFails(setDoc(salt, { uid: 'friend' }))
+  const otherTrip = 'tripPlans/2027-08'
+  await seedSupplies(['salt'], otherTrip)
+  await assertFails(getDoc(doc(db, otherTrip, 'claims/salt')))
+  await assertFails(getDocs(collection(db, otherTrip, 'claims')))
+  await assertFails(setDoc(doc(db, otherTrip, 'claims/salt'), { uid: 'friend' }))
+  await seedSupplies(['salt', 'pepper'])
+  await assertSucceeds(setDoc(salt, { uid: 'friend' }))
+  await setDoc(doc(guest.firestore(), 'requests/guest'), { name: '김대기', email: email('guest') })
+  for (const [context, uid] of [
+    [env.unauthenticatedContext(), 'guest'],
+    [guest, 'guest'],
+    [account('friend', { email_verified: false }), 'friend'],
+    [account('friend', { firebase: { sign_in_provider: 'password' } }), 'friend'],
+  ]) {
+    const blocked = context.firestore()
+    await assertFails(getDoc(doc(blocked, claims, 'salt')))
+    await assertFails(getDocs(collection(blocked, claims)))
+    await assertFails(setDoc(doc(blocked, claims, 'pepper'), { uid }))
+    await assertFails(deleteDoc(doc(blocked, claims, 'salt')))
+  }
+  await env.withSecurityRulesDisabled((context) => deleteDoc(doc(context.firestore(), trip)))
+  await assertFails(getDoc(salt))
+  await assertFails(getDocs(collection(db, claims)))
+  await assertFails(deleteDoc(salt))
+})
+
+test('members may claim only their own UID for a listed, well-formed supply ID', async () => {
+  await setUpGroup()
+  const db = member.firestore()
+  const badIds = ['Salt', '소금', 'bad_id', '-salt', 'salt-', 'two--words', 'a'.repeat(41)]
+  const goodIds = ['salt', 'box-2', 'a'.repeat(40)]
+  await seedSupplies([...goodIds, ...badIds])
+  for (const id of [...badIds, 'missing']) {
+    await assertFails(setDoc(doc(db, claims, id), { uid: 'friend' }))
+  }
+  for (const data of [{}, { uid: 1 }, { uid: 'leader' }, { uid: 'friend', extra: true }]) {
+    await assertFails(setDoc(doc(db, claims, 'salt'), data))
+  }
+  for (const id of goodIds) await assertSucceeds(setDoc(doc(db, claims, id), { uid: 'friend' }))
+  const owner = admin.firestore()
+  assert.equal((await assertSucceeds(getDocs(collection(owner, claims)))).size, goodIds.length)
+  await assertFails(deleteDoc(doc(owner, claims, 'salt')))
+  await assertFails(updateDoc(doc(db, claims, 'salt'), { uid: 'leader' }))
+  await assertFails(setDoc(doc(db, claims, 'salt'), { uid: 'friend' }))
+  await assertSucceeds(deleteDoc(doc(db, claims, 'salt')))
+  await assertSucceeds(setDoc(doc(owner, claims, 'salt'), { uid: 'leader' }))
+  await assertFails(deleteDoc(doc(db, claims, 'salt')))
+})
+
+test('concurrent claims have one winner and become available again on release', async () => {
+  await setUpGroup()
+  await seedSupplies(['salt'])
+  const entries = [
+    { ref: doc(admin.firestore(), claims, 'salt'), uid: 'leader' },
+    { ref: doc(member.firestore(), claims, 'salt'), uid: 'friend' },
+  ]
+  const attempts = await Promise.allSettled(entries.map(({ ref, uid }) => setDoc(ref, { uid })))
+  assert.equal(attempts.filter((a) => a.status === 'fulfilled').length, 1)
+  const win = attempts.findIndex((a) => a.status === 'fulfilled')
+  const winner = entries[win]
+  const other = entries[1 - win]
+  assert.equal(attempts[1 - win].reason.code, 'permission-denied')
+  for (const { ref } of entries) {
+    assert.deepEqual((await assertSucceeds(getDoc(ref))).data(), { uid: winner.uid })
+  }
+  await assertSucceeds(deleteDoc(winner.ref))
+  await assertSucceeds(setDoc(other.ref, { uid: other.uid }))
+})
+
 test('only January 2027 remains writable through the original month paths', async () => {
   await setUpGroup()
   const db = member.firestore()

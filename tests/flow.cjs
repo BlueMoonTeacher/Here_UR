@@ -111,10 +111,15 @@ async function seedTrip(browser) {
     drive: { seating: '차량 2대 · 3명씩', notes: ['출발 준비', '주차 확인'] },
     stores: [{ name: '예시마트', address: '예시로 2', note: '예시 추천' }],
     shopping: [
-      { team: '1호차 · 구이', name: '고기', items: '삼겹살' },
+      { team: '1호차 · 구이', name: '고기', items: '삼겹살, 소금' },
       { team: '2호차 · 야식', name: '간식', items: '과자' },
     ],
     fromHome: [{ name: '양념', items: '소금, 후추' }],
+    supplyItems: {
+      salt: { group: '양념', label: '소금', order: 1, replaces: '소금' },
+      pepper: { group: '양념', label: '후추', order: 2 },
+      ball: { group: '운동', label: '족구공 1개', order: 3 },
+    },
     packing: ['수건 2장', '칫솔'],
     supplied: '텐트',
   })
@@ -191,6 +196,70 @@ async function checkBooking(p, owner) {
   assert(!(await p.locator('main').innerHTML()).includes(privateBooking.number))
 }
 
+async function waitForSupply(p, id, name = '', mine = false) {
+  const row = p.locator('#trip-packing label[data-supply="' + id + '"]')
+  const who = name ? name + (mine ? ' (나)' : '') : '미정'
+  await row.filter({ hasText: who }).waitFor()
+  const state = !name ? ':not(:checked):enabled' : mine ? ':checked:enabled' : ':checked:disabled'
+  await row.locator('input[type=checkbox]' + state).waitFor({ state: 'attached' })
+  return row
+}
+
+async function supplyFlow(a, b) {
+  const salt = await waitForSupply(b, 'salt')
+  assert.match(await salt.innerText(), /소금/)
+  const pepper = await waitForSupply(a, 'pepper')
+  assert.match(await pepper.innerText(), /후추/)
+  const ball = await waitForSupply(b, 'ball')
+  assert.match(await ball.innerText(), /족구공 1개/)
+  await b.getByLabel('수건 2장').check()
+  await salt.click()
+  await waitForSupply(a, 'salt', '이친구')
+  const path = 'tripPlans/2027-01/claims/salt'
+  const friend = (await emulatorDoc('slots/2')).fields.uid.stringValue
+  assert.deepEqual((await emulatorDoc(path)).fields, { uid: { stringValue: friend } })
+  await pepper.click()
+  await waitForSupply(a, 'pepper', '김모임', true)
+  await waitForSupply(b, 'pepper', '김모임')
+  assert(!(await a.getByLabel('수건 2장').isChecked()))
+  const shared = a.locator('#trip-packing')
+  await shared.getByRole('button', { name: '미정 1' }).click()
+  assert.equal(await shared.locator('label').count(), 1)
+  await waitForSupply(a, 'ball')
+  await shared.getByRole('button', { name: '담당자별' }).click()
+  const friendGroup = shared.locator('.claim-group').filter({ hasText: '이친구' })
+  assert.match(await friendGroup.innerText(), /소금/)
+  assert.equal(await friendGroup.locator('input:disabled').count(), 1)
+  await shared.getByRole('button', { name: '품목별' }).click()
+  await a.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  const clipboard = () => a.evaluate(() => navigator.clipboard.readText())
+  const copyBuy = a.getByRole('button', { name: '1호차 · 구이 목록 복사' })
+  await copyBuy.click()
+  assert.doesNotMatch(await clipboard(), /소금/)
+  await shared.getByRole('button', { name: '공용 준비물 목록 복사' }).click()
+  assert.match(await clipboard(), /소금 · 이친구/)
+
+  await b.reload()
+  await waitForSupply(b, 'salt', '이친구', true)
+  await waitForSupply(b, 'pepper', '김모임')
+  assert(await b.getByLabel('수건 2장').isChecked())
+  assert(!(await b.getByLabel('칫솔').isChecked()))
+  await b.locator('#trip-packing').screenshot({ path: '.checks/trip-supplies.png', animations: 'disabled' })
+
+  // A different member can take over only after the original claimant releases the item.
+  await salt.click()
+  const free = await waitForSupply(a, 'salt')
+  await copyBuy.click()
+  assert.match(await clipboard(), /삼겹살, 소금/)
+  await free.click()
+  await waitForSupply(a, 'salt', '김모임', true)
+  await waitForSupply(b, 'salt', '김모임')
+  const owner = (await emulatorDoc('slots/1')).fields.uid.stringValue
+  assert.equal((await emulatorDoc(path)).fields.uid.stringValue, owner)
+  assert(await b.getByLabel('수건 2장').isChecked())
+  console.log('Shared supply claims, realtime ownership, reload, release and reassignment: OK')
+}
+
 async function tripFlow(a, b) {
   for (const p of [a, b]) {
     page = p
@@ -235,13 +304,11 @@ async function tripFlow(a, b) {
       }
       await plan.getByRole('button', { name: '준비물', exact: true }).click()
       await plan.getByText('집에서 챙길 것').first().waitFor()
-      await plan.getByText('소금, 후추').first().waitFor()
-      await plan.getByLabel('수건 2장').check()
-      await p.reload()
-      await plan.getByLabel('수건 2장').waitFor()
-      assert(await plan.getByLabel('수건 2장').isChecked())
-      assert(!(await plan.getByLabel('칫솔').isChecked()))
     }
+  }
+  await supplyFlow(a, b)
+  for (const p of [a, b]) {
+    page = p
     await p.getByRole('link', { name: '모임 일정', exact: true }).click()
     await checkConfirmed(p, '2027-01-09', '2027-01-10')
     await p.unroute(tripPhoto)
